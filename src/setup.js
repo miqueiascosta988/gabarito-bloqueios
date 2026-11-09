@@ -6,7 +6,7 @@ import { HEAD } from './gabarito.js';
 const ESTRUTURA = {
   Regras: [['Prioridade', 'Palavra-chave', 'Exceções', 'Categoria', 'Motivo (EN)', 'Motivo (PT)', 'Mín. noites', 'Ativa', 'Observação']],
   Bloqueios: [HEAD],
-  Painel: [['Gabarito de bloqueios – 360 Suítes'], [''], ['Modo', 'SIMULAÇÃO'], ['Última execução', ''], ['Resumo', '']],
+  Painel: [['Gabarito de bloqueios – 360 Suítes'], [''], ['Modo', 'SIMULAÇÃO'], ['Última execução', ''], ['Resumo', ''], ['Envio VF', '']],
   Log: [['Data', 'Modo', 'Unidade', 'Block ID', 'Início', 'Última noite', 'Nota', 'De', 'Para', 'Origem', 'Resultado']],
 };
 const sh = await criaSheets();

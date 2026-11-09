@@ -5,6 +5,7 @@ export const CFG = {
   tokensAba: env('TOKENS_ABA', 'Tokens'),
   colConta: Number(env('TOKENS_COL_CONTA', '0')),
   colToken: Number(env('TOKENS_COL_TOKEN', '3')),
+  vfPlanilha: env('VF_PLANILHA_ID', '1ipH-gRjvW--TB8tWdaJvPHkSYK7FivRdP9K0Qt-kvVg'), // vazio desliga
   conta: env('CONTA_GUESTY', '360 Suítes'),
   modoForcado: env('MODO_FORCADO', ''),
   diasAntes: Number(env('DIAS_ANTES', '1')),

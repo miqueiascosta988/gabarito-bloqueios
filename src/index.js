@@ -3,6 +3,7 @@ import { criaSheets } from './sheets.js';
 import { criaGuesty, listaListings, lerBloqueios } from './guesty.js';
 import { HEAD, lerRegras, montaBase, aplicaResultados, resumo } from './gabarito.js';
 import { corrigir } from './corrigir.js';
+import { sincronizaVF } from './vf.js';
 
 const t0 = Date.now();
 const log = (...a) => console.log(`[${((Date.now() - t0) / 1000).toFixed(0).padStart(4)}s]`, ...a);
@@ -52,6 +53,18 @@ try {
     { range: 'Painel!B4:B5', values: [[`${agora} · modo ${modo} · ${g.calls} chamadas Guesty · ${Math.round((Date.now() - t0) / 1000)}s`], [txt]] },
   ]);
   log('OK · ' + txt);
+
+  // 6) Alimenta a planilha Direcionamento VF (que alimenta a de Slack). Mãe já está salva; erro aqui só afeta a VF.
+  if (CFG.vfPlanilha) {
+    try {
+      const vfTxt = await sincronizaVF(sh, CFG.vfPlanilha, rows, log);
+      await sh.escrever(P, [{ range: 'Painel!B6', values: [[`${agoraSP()} · ${vfTxt}`]] }]);
+    } catch (e) {
+      console.error(e);
+      await sh.escrever(P, [{ range: 'Painel!B6', values: [[`❌ VF falhou em ${agoraSP()}: ${String(e.message || e).slice(0, 300)}`]] }]);
+      process.exitCode = 1;
+    }
+  }
 } catch (e) {
   console.error(e);
   try { await sh.escrever(P, [{ range: 'Painel!B4', values: [[`❌ Falhou em ${agoraSP()}: ${String(e.message || e).slice(0, 300)}`]] }]); } catch {}
