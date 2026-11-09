@@ -1,0 +1,35 @@
+name: Gabarito de bloqueios (diário)
+
+on:
+  schedule:
+    - cron: '47 10 * * *'   # 07:47 em São Paulo (UTC-3). Fora do minuto 0, que o GitHub costuma atrasar.
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: 'Forçar modo (vazio = usa Painel!B3)'
+        type: choice
+        options: ['', 'SIMULAÇÃO', 'AUTOMÁTICO']
+        default: ''
+
+concurrency:
+  group: gabarito-bloqueios
+  cancel-in-progress: false
+
+jobs:
+  rodar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: node src/index.js
+        env:
+          GOOGLE_CREDENTIALS: ${{ secrets.GOOGLE_CREDENTIALS }}
+          PLANILHA_ID: ${{ vars.PLANILHA_ID }}
+          TOKENS_PLANILHA_ID: ${{ vars.TOKENS_PLANILHA_ID }}
+          MODO_FORCADO: ${{ inputs.modo }}
