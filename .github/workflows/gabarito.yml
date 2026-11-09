@@ -4,12 +4,13 @@ on:
   schedule:
     - cron: '0 11 * * *'   # 08:00 São Paulo → planilha mãe (Guesty)
     - cron: '0 13 * * *'   # 10:00 São Paulo → Direcionamento VF
+    - cron: '0 14 * * *'   # 11:00 São Paulo → avisos no Slack
   workflow_dispatch:
     inputs:
       etapa:
         description: 'O que rodar'
         type: choice
-        options: ['gabarito', 'vf', 'gabarito + vf']
+        options: ['gabarito', 'vf', 'gabarito + vf', 'slack', 'slack (simular)']
         default: 'gabarito'
       modo:
         description: 'Forçar modo (vazio = usa Painel!B3)'
@@ -30,8 +31,10 @@ jobs:
       PLANILHA_ID: ${{ vars.PLANILHA_ID }}
       TOKENS_PLANILHA_ID: ${{ vars.TOKENS_PLANILHA_ID }}
       VF_PLANILHA_ID: ${{ vars.VF_PLANILHA_ID }}
+      SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+      SLACK_SIMULAR: ${{ inputs.etapa == 'slack (simular)' && 'sim' || '' }}
       MODO_FORCADO: ${{ inputs.modo }}
-      ETAPA: ${{ github.event_name == 'schedule' && (github.event.schedule == '0 13 * * *' && 'vf' || 'gabarito') || inputs.etapa }}
+      ETAPA: ${{ github.event_name == 'schedule' && (github.event.schedule == '0 14 * * *' && 'slack' || (github.event.schedule == '0 13 * * *' && 'vf' || 'gabarito')) || inputs.etapa }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -46,3 +49,6 @@ jobs:
       - name: Direcionamento VF
         if: env.ETAPA == 'vf' || env.ETAPA == 'gabarito + vf'
         run: node src/vf-run.js
+      - name: Avisos no Slack
+        if: startsWith(env.ETAPA, 'slack')
+        run: node src/slack-run.js
