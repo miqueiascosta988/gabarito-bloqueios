@@ -1,10 +1,6 @@
 name: Gabarito de bloqueios (diário)
 
 on:
-  schedule:
-    - cron: '0 11 * * *'   # 08:00 São Paulo → planilha mãe (Guesty)
-    - cron: '0 13 * * *'   # 10:00 São Paulo → Direcionamento VF
-    - cron: '0 14 * * *'   # 11:00 São Paulo → avisos no Slack
   workflow_dispatch:
     inputs:
       etapa:
