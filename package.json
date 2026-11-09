@@ -8,6 +8,7 @@
   "scripts": {
     "start": "node src/index.js",
     "simular": "MODO_FORCADO=SIMULAÇÃO node src/index.js",
+    "vf": "node src/vf-run.js",
     "setup": "node src/setup.js",
     "test": "node --test test/*.test.js"
   },

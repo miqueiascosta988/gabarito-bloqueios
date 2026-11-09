@@ -54,8 +54,8 @@ try {
   ]);
   log('OK · ' + txt);
 
-  // 6) Alimenta a planilha Direcionamento VF (que alimenta a de Slack). Mãe já está salva; erro aqui só afeta a VF.
-  if (CFG.vfPlanilha) {
+  // 6) Opcional (VF_JUNTO=sim): alimenta a VF na mesma execução. No agendamento, a VF roda separada às 10h (src/vf-run.js).
+  if (CFG.vfPlanilha && CFG.vfJunto) {
     try {
       const vfTxt = await sincronizaVF(sh, CFG.vfPlanilha, rows, log);
       await sh.escrever(P, [{ range: 'Painel!B6', values: [[`${agoraSP()} · ${vfTxt}`]] }]);
