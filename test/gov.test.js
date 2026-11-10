@@ -22,7 +22,7 @@ test('mensagem agrupa por prioridade e mostra retirados', () => {
     { un: 'HT1501', checkout: '2026-11-10', nota: 'Pintura', p: 3, retirado: true }] });
   assert.match(t, /^Olá, <!subteam\^S0B45L13KDG>!/);
   assert.match(t, /URGENTE[\s\S]*RM216\* · libera 11\/11 · próximo check-in 11\/11 \(HM1\)/);
-  assert.match(t, /retirado antes do previsto[\s\S]*HT1501/);
+  assert.match(t, /Sem pressa[^\n]*HT1501 :leftwards_arrow_with_hook:/);
   assert.equal(montaMensagem({ itens: [], grupo: 'S', hoje: '2026-11-10', turno: 'x', urlPlanilha: 'U' }), '');
 });
 

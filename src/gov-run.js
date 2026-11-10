@@ -77,13 +77,13 @@ try {
   }
   const unicos = porUnidade(itens);
   itens.length = 0; itens.push(...unicos);
-  itens.sort((a, b) => (a.retirado ? -1 : 0) - (b.retirado ? -1 : 0) || a.p - b.p || (a.checkout + a.un).localeCompare(b.checkout + b.un));
+  itens.sort((a, b) => a.p - b.p || (a.checkout + a.un).localeCompare(b.checkout + b.un));
 
   // aba Repasse GOV (sobrescreve; histórico fica no Slack)
   const PR = ['URGENTE', 'Check-in amanhã', 'Check-in adiante', 'Sem reserva'];
   const tabela = [[`Repasse/limpeza GOV — atualizado em ${agora} (${turno})`], ['Unidades saindo de bloqueio hoje/amanhã que pedem repasse. Não edite: é refeito a cada aviso.'], [],
     ['Block ID', 'Unidade', 'Libera em', 'Prioridade', 'Próximo check-in', 'Reserva', 'Retirado antes?', 'Tipo', 'Nota (Guesty)', 'Por que repasse'],
-    ...itens.map(i => [i.id, i.un, i.checkout, i.retirado ? 'Liberada (retirado)' : PR[i.p], i.proximo || '', i.conf || '', i.retirado ? 'Sim' : '', i.categoria || '', i.nota || '', i.porque])];
+    ...itens.map(i => [i.id, i.un, i.checkout, PR[i.p], i.proximo || '', i.conf || '', i.retirado ? 'Sim' : '', i.categoria || '', i.nota || '', i.porque])];
   const W = 10, larg = Math.max(tabela.length, anterior.length + 4);
   while (tabela.length < larg) tabela.push([]);
   await sh.escrever(P, [{ range: `'${ABA}'!A1`, values: tabela.map(r => { const x = r.slice(); while (x.length < W) x.push(''); return x; }) }]);

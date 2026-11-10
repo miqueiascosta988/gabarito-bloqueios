@@ -44,17 +44,16 @@ export function prioridade(checkout, proximo) {
 
 export function montaMensagem({ itens, grupo, hoje, turno, urlPlanilha }) {
   if (!itens.length) return '';
-  const G = [[0, ':rotating_light: *URGENTE — próximo check-in no mesmo dia da liberação*'], [1, ':large_orange_circle: *Check-in no dia seguinte*'],
-    [2, ':white_circle: *Check-in mais adiante*'], [3, ':zzz: *Sem reserva futura*']];
+  const nota = i => (i.nota || i.categoria || 'sem nota').replace(/\s*\n+\s*/g, ' / ').slice(0, 80);
   const linha = i => `• *${i.un}* · libera ${dm(i.checkout)}${i.proximo ? ` · próximo check-in ${dm(i.proximo)}${i.conf ? ` (${i.conf})` : ''}` : ''}` +
-    ` · _${(i.nota || i.categoria || 'sem nota').slice(0, 80)}_${i.ia ? ' :robot_face:' : ''}${i.duvida ? ' :grey_question:' : ''}${i.novo ? ' :new:' : ''}`;
-  const out = [`Olá, <!subteam^${grupo}>! :broom: *Repasse/limpeza — unidades saindo de bloqueio* (${turno}, ${dm(hoje)})`];
-  const antes = itens.filter(i => i.retirado);
-  for (const [p, t] of G) {
-    const xs = itens.filter(i => !i.retirado && i.p === p).sort((a, b) => (a.checkout + a.un).localeCompare(b.checkout + b.un));
-    if (xs.length) out.push('', t, ...xs.map(linha));
-  }
-  if (antes.length) out.push('', ':leftwards_arrow_with_hook: *Bloqueio retirado antes do previsto (unidade já liberada)*', ...antes.map(linha));
-  out.push('', `:robot_face: = classificado pela IA · :grey_question: = conferir · :new: = novo desde o último aviso · <${urlPlanilha}|Repasse GOV na planilha>`);
+    ` · _${nota(i)}_${i.retirado ? ' :leftwards_arrow_with_hook:' : ''}${i.ia ? ' :robot_face:' : ''}${i.duvida ? ' :grey_question:' : ''}${i.novo ? ' :new:' : ''}`;
+  const ord = xs => xs.slice().sort((a, b) => (a.checkout + a.un).localeCompare(b.checkout + b.un));
+  const urg = itens.filter(i => i.p === 0), dia = itens.filter(i => i.p === 1), resto = itens.filter(i => i.p >= 2);
+  const out = [`Olá, <!subteam^${grupo}>! :broom: *Repasse/limpeza — unidades saindo de bloqueio* (${turno}, ${dm(hoje)}) · ${itens.length} unidades, ${urg.length} urgentes`];
+  if (urg.length) out.push('', ':rotating_light: *URGENTE — próximo hóspede entra no mesmo dia da liberação*', ...ord(urg).map(linha));
+  if (dia.length) out.push('', ':large_orange_circle: *Check-in no dia seguinte*', ...ord(dia).map(linha));
+  // check-in mais adiante ou sem reserva: só os nomes (detalhe fica na planilha) para a mensagem não ficar longa
+  if (resto.length) out.push('', `:white_circle: *Sem pressa (check-in mais adiante ou sem reserva) — ${resto.length}:* ` + ord(resto).map(i => i.un + (i.retirado ? ' :leftwards_arrow_with_hook:' : '')).join(', '));
+  out.push('', `:leftwards_arrow_with_hook: bloqueio retirado antes do previsto · :robot_face: classificado pela IA · :grey_question: conferir · :new: novo desde o último aviso · <${urlPlanilha}|Repasse GOV na planilha>`);
   return out.join('\n');
 }
