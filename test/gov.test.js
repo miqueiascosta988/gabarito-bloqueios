@@ -1,0 +1,27 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { decideRegra, prioridade, montaMensagem } from '../src/gov.js';
+
+test('regra: nota suja vence o tipo; tipo decide; resto é dúvida', () => {
+  assert.equal(decideRegra('Distrato', 'distrato + vazamento no banheiro').repasse, true);
+  assert.equal(decideRegra('Manutenção', 'troca da fechadura').repasse, true);
+  assert.equal(decideRegra('Venda', 'Unidade vendida').repasse, false);
+  assert.equal(decideRegra('', 'bloqueio a pedido do comercial'), null);
+});
+
+test('prioridade pelo próximo check-in', () => {
+  assert.equal(prioridade('2026-11-11', '2026-11-11'), 0);
+  assert.equal(prioridade('2026-11-11', '2026-11-12'), 1);
+  assert.equal(prioridade('2026-11-11', '2026-11-20'), 2);
+  assert.equal(prioridade('2026-11-11', ''), 3);
+});
+
+test('mensagem agrupa por prioridade e mostra retirados', () => {
+  const t = montaMensagem({ grupo: 'S0B45L13KDG', hoje: '2026-11-10', turno: 'manhã', urlPlanilha: 'U', itens: [
+    { un: 'RM216', checkout: '2026-11-11', proximo: '2026-11-11', conf: 'HM1', nota: 'Vazamento', p: 0, novo: true },
+    { un: 'HT1501', checkout: '2026-11-10', nota: 'Pintura', p: 3, retirado: true }] });
+  assert.match(t, /^Olá, <!subteam\^S0B45L13KDG>!/);
+  assert.match(t, /URGENTE[\s\S]*RM216\* · libera 11\/11 · próximo check-in 11\/11 \(HM1\)/);
+  assert.match(t, /retirado antes do previsto[\s\S]*HT1501/);
+  assert.equal(montaMensagem({ itens: [], grupo: 'S', hoje: '2026-11-10', turno: 'x', urlPlanilha: 'U' }), '');
+});

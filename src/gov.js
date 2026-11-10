@@ -1,0 +1,49 @@
+// Repasse/limpeza para o GOV: decide quais bloqueios que estão liberando a unidade pedem limpeza,
+// prioriza pelo próximo check-in e monta a mensagem. Lógica pura (testável).
+import { nrm } from './gabarito.js';
+
+// Categoria da planilha mãe → precisa de repasse?  true = sim · false = não · ausente = olhar a nota
+export const CATEGORIA = {
+  'manutencao': true, 'manutencao corretiva': true, 'manutencao preventiva': true, 'manutencao estrutural': true,
+  'manutencao (subtipo a definir)': true, 'reforma': true, 'emergencia': true, 'limpeza': true,
+  'locacao longa': true, 'implantacao': true, 'virada de operacao': true, 'ocupada / prorrogacao': true, 'proprietario': true,
+  'distrato': false, 'venda': false, 'reserva cancelada': false, 'comercial - fotos': false,
+};
+// Palavras na nota que indicam sujeira/obra (vence a categoria "não")
+export const SUJA = ['vazament', 'vazando', 'infiltra', 'pintura', 'pintar', 'obra', 'reforma', 'mofo', 'entupi', 'hidraul',
+  'quebr', 'reparo', 'conserto', 'troca de', 'instalac', 'manutenc', 'dedetiza', 'higieniza', 'sujo', 'suja', 'poeira',
+  'gesso', 'drywall', 'piso', 'marcenar', 'eletric', 'ar condicionado', 'morador', 'mensalista', 'hospedagem', 'proprietari'];
+
+export function decideRegra(categoria, nota) {
+  const n = nrm(nota);
+  const k = SUJA.find(p => n.includes(p));
+  if (k) return { repasse: true, porque: `nota cita "${k}"` };
+  const c = CATEGORIA[nrm(categoria).trim()];
+  if (c === true) return { repasse: true, porque: `tipo ${categoria}` };
+  if (c === false) return { repasse: false, porque: `tipo ${categoria}` };
+  return null; // dúvida → IA
+}
+
+const dm = s => `${s.slice(8, 10)}/${s.slice(5, 7)}`;
+export function prioridade(checkout, proximo) {
+  if (!proximo) return 3;
+  const d = (new Date(proximo + 'T00:00:00Z') - new Date(checkout + 'T00:00:00Z')) / 864e5;
+  return d <= 0 ? 0 : d <= 1 ? 1 : 2;
+}
+
+export function montaMensagem({ itens, grupo, hoje, turno, urlPlanilha }) {
+  if (!itens.length) return '';
+  const G = [[0, ':rotating_light: *URGENTE — próximo check-in no mesmo dia da liberação*'], [1, ':large_orange_circle: *Check-in no dia seguinte*'],
+    [2, ':white_circle: *Check-in mais adiante*'], [3, ':zzz: *Sem reserva futura*']];
+  const linha = i => `• *${i.un}* · libera ${dm(i.checkout)}${i.proximo ? ` · próximo check-in ${dm(i.proximo)}${i.conf ? ` (${i.conf})` : ''}` : ''}` +
+    ` · _${(i.nota || i.categoria || 'sem nota').slice(0, 80)}_${i.ia ? ' :robot_face:' : ''}${i.duvida ? ' :grey_question:' : ''}${i.novo ? ' :new:' : ''}`;
+  const out = [`Olá, <!subteam^${grupo}>! :broom: *Repasse/limpeza — unidades saindo de bloqueio* (${turno}, ${dm(hoje)})`];
+  const antes = itens.filter(i => i.retirado);
+  for (const [p, t] of G) {
+    const xs = itens.filter(i => !i.retirado && i.p === p).sort((a, b) => (a.checkout + a.un).localeCompare(b.checkout + b.un));
+    if (xs.length) out.push('', t, ...xs.map(linha));
+  }
+  if (antes.length) out.push('', ':leftwards_arrow_with_hook: *Bloqueio retirado antes do previsto (unidade já liberada)*', ...antes.map(linha));
+  out.push('', `:robot_face: = classificado pela IA · :grey_question: = conferir · :new: = novo desde o último aviso · <${urlPlanilha}|Repasse GOV na planilha>`);
+  return out.join('\n');
+}

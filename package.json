@@ -10,6 +10,7 @@
     "simular": "MODO_FORCADO=SIMULAÇÃO node src/index.js",
     "vf": "node src/vf-run.js",
     "slack": "node src/slack-run.js",
+    "gov": "node src/gov-run.js",
     "setup": "node src/setup.js",
     "test": "node --test test/*.test.js"
   },
