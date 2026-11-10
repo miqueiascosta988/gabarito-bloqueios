@@ -7,10 +7,11 @@ export const CATEGORIA = {
   'manutencao': true, 'manutencao corretiva': true, 'manutencao preventiva': true, 'manutencao estrutural': true,
   'manutencao (subtipo a definir)': true, 'reforma': true, 'emergencia': true, 'limpeza': true,
   'locacao longa': true, 'implantacao': true, 'virada de operacao': true, 'ocupada / prorrogacao': true, 'proprietario': true,
-  'distrato': false, 'venda': false, 'reserva cancelada': false, 'comercial - fotos': false,
+  'late checkout / early check-in': true, 'troca': true, 'reserva cancelada': false, 'vistoria': false, 'condominio': false,
+  'distrato': false, 'venda': false, 'comercial - fotos': false, 'desativada': false,
 };
 // Palavras na nota que indicam sujeira/obra (vence a categoria "não")
-export const SUJA = ['vazament', 'vazando', 'infiltra', 'pintura', 'pintar', 'obra', 'reforma', 'mofo', 'entupi', 'hidraul',
+export const SUJA = ['early check', 'early-check', 'checkout antecipado', 'saiu antes', 'vazament', 'vazando', 'infiltra', 'pintura', 'pintar', 'obra', 'reforma', 'mofo', 'entupi', 'hidraul',
   'quebr', 'reparo', 'conserto', 'troca de', 'instalac', 'manutenc', 'dedetiza', 'higieniza', 'sujo', 'suja', 'poeira',
   'gesso', 'drywall', 'piso', 'marcenar', 'eletric', 'ar condicionado', 'morador', 'mensalista', 'hospedagem', 'proprietari'];
 
@@ -22,6 +23,16 @@ export function decideRegra(categoria, nota) {
   if (c === true) return { repasse: true, porque: `tipo ${categoria}` };
   if (c === false) return { repasse: false, porque: `tipo ${categoria}` };
   return null; // dúvida → IA
+}
+
+// Uma linha por unidade: fica a de maior prioridade (menor p), depois a que libera antes
+export function porUnidade(itens) {
+  const m = new Map();
+  for (const i of itens) {
+    const k = i.lid || i.un, a = m.get(k);
+    if (!a || i.p < a.p || (i.p === a.p && i.checkout < a.checkout)) m.set(k, i);
+  }
+  return [...m.values()];
 }
 
 const dm = s => `${s.slice(8, 10)}/${s.slice(5, 7)}`;

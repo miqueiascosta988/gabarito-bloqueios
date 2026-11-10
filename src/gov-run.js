@@ -4,7 +4,7 @@ import { CFG, hojeSP, agoraSP, addDia } from './config.js';
 import { criaSheets } from './sheets.js';
 import { criaGuesty, listaListings, lerBloqueios } from './guesty.js';
 import { I } from './gabarito.js';
-import { decideRegra, prioridade, montaMensagem } from './gov.js';
+import { decideRegra, prioridade, montaMensagem, porUnidade } from './gov.js';
 import { classificaIA } from './ia.js';
 
 const log = console.log;
@@ -32,7 +32,10 @@ try {
   // leitura na hora: só listings ativos, janela curta (hoje-1 .. amanhã+1)
   const listings = (await listaListings(g)).filter(l => l.a === 'Sim');
   const { blocks, naoLidos } = await lerBloqueios(g, listings, addDia(hoje, -1), addDia(amanha, 1), CFG.listingsPorChamada, log);
-  const vivos = new Set(blocks.map(b => b.id)), lidos = new Set(listings.filter(l => !naoLidos.some(n => n.id === l.id)).map(l => l.id));
+  const vivos = new Set(blocks.map(b => b.id));
+  // listings que AINDA têm bloqueio manual valendo hoje (editar um bloqueio na Guesty pode trocar o ID: não é retirada)
+  const bloqueadoHoje = new Set(blocks.filter(b => b.ini <= hoje && addDia(b.fim, 1) > hoje).map(b => b.lid));
+  const lidos = new Set(listings.filter(l => !naoLidos.some(n => n.id === l.id)).map(l => l.id));
 
   const cands = [];
   for (const b of blocks) {                         // liberando hoje ou amanhã
@@ -42,7 +45,7 @@ try {
     cands.push({ id: b.id, lid: b.lid, un: b.un, checkout, nota: b.nota, categoria: m ? m[I['Categoria']] : '' });
   }
   for (const m of base) {                           // retirado antes do previsto: estava na base, sumiu da Guesty hoje
-    if (!m[0] || vivos.has(m[0]) || !lidos.has(m[I['Listing ID']])) continue;
+    if (!m[0] || vivos.has(m[0]) || !lidos.has(m[I['Listing ID']]) || bloqueadoHoje.has(m[I['Listing ID']])) continue;
     const ini = String(m[I['Início']]), checkout = String(m[I['Checkout']]);
     if (!(ini <= amanha && checkout > hoje)) continue;  // só se o bloqueio estava valendo agora
     if (String(m[I['Status']]).startsWith('Encerrado')) continue;
@@ -72,6 +75,8 @@ try {
     i.p = prioridade(i.checkout, i.proximo);
     i.novo = !jaAvisados.has(i.id);
   }
+  const unicos = porUnidade(itens);
+  itens.length = 0; itens.push(...unicos);
   itens.sort((a, b) => (a.retirado ? -1 : 0) - (b.retirado ? -1 : 0) || a.p - b.p || (a.checkout + a.un).localeCompare(b.checkout + b.un));
 
   // aba Repasse GOV (sobrescreve; histórico fica no Slack)
@@ -85,7 +90,7 @@ try {
 
   const url = `https://docs.google.com/spreadsheets/d/${P}/edit`;
   const texto = montaMensagem({ itens, grupo: GRUPO, hoje, turno, urlPlanilha: url });
-  log(`${cands.length} liberando · ${itens.length} pedem repasse · ${duvidas.length} pela IA/conferir · ${naoLidos.length} listings não lidos`);
+  log(`${cands.length} liberando · ${itens.length} unidades pedem repasse · ${duvidas.length} pela IA (${duvidas.filter(d => d.ia).length} respondidos) · ${naoLidos.length} listings não lidos · webhook GOV ${WEBHOOK ? 'ok' : 'NÃO configurado'}`);
   if (!texto) log('Nada para avisar.');
   else if (!WEBHOOK) log('[sem MAKE_WEBHOOK_GOV] mensagem:\n' + texto);
   else {

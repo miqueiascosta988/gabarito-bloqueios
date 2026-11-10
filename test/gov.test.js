@@ -35,3 +35,13 @@ test('IA via webhook do Make: aceita objeto ou texto e descarta itens inválidos
   globalThis.fetch = orig; delete process.env.MAKE_WEBHOOK_IA;
   assert.deepEqual(Object.keys(r), ['a']);
 });
+
+test('early checkout e troca pedem repasse; vistoria e condomínio não', async () => {
+  const { decideRegra, porUnidade } = await import('../src/gov.js');
+  assert.equal(decideRegra('LATE CHECKOUT / EARLY CHECK-IN', 'EARLY CHECKOUT - GY-x').repasse, true);
+  assert.equal(decideRegra('TROCA', 'TROCA UH SE106').repasse, true);
+  assert.equal(decideRegra('VISTORIA', 'VISTORIA').repasse, false);
+  assert.equal(decideRegra('CONDOMÍNIO', 'SEM LIBERAÇÃO NA PORTARIA').repasse, false);
+  const u = porUnidade([{ lid: 'L', un: 'MY55', p: 2, checkout: '2026-11-11' }, { lid: 'L', un: 'MY55', p: 0, checkout: '2026-11-10' }]);
+  assert.equal(u.length, 1); assert.equal(u[0].p, 0);
+});
