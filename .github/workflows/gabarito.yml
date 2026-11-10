@@ -28,6 +28,7 @@ jobs:
       TOKENS_PLANILHA_ID: ${{ vars.TOKENS_PLANILHA_ID }}
       VF_PLANILHA_ID: ${{ vars.VF_PLANILHA_ID }}
       MAKE_WEBHOOK_GOV: ${{ secrets.MAKE_WEBHOOK_GOV }}
+      MAKE_WEBHOOK_IA: ${{ secrets.MAKE_WEBHOOK_IA }}
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       IA_MODELO: ${{ vars.IA_MODELO }}
       SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}

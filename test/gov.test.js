@@ -25,3 +25,13 @@ test('mensagem agrupa por prioridade e mostra retirados', () => {
   assert.match(t, /retirado antes do previsto[\s\S]*HT1501/);
   assert.equal(montaMensagem({ itens: [], grupo: 'S', hoje: '2026-11-10', turno: 'x', urlPlanilha: 'U' }), '');
 });
+
+test('IA via webhook do Make: aceita objeto ou texto e descarta itens inválidos', async () => {
+  const { classificaIA } = await import('../src/ia.js');
+  process.env.MAKE_WEBHOOK_IA = 'http://ia.local';
+  const orig = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, text: async () => JSON.stringify({ resultado: 'aqui: {"a":{"repasse":true,"motivo":"obra"},"b":{"repasse":"talvez"}}' }) });
+  const r = await classificaIA([{ id: 'a', nota: 'x' }, { id: 'b', nota: 'y' }], () => {});
+  globalThis.fetch = orig; delete process.env.MAKE_WEBHOOK_IA;
+  assert.deepEqual(Object.keys(r), ['a']);
+});
