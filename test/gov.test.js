@@ -45,3 +45,14 @@ test('early checkout e troca pedem repasse; vistoria e condomínio não', async 
   const u = porUnidade([{ lid: 'L', un: 'MY55', p: 2, checkout: '2026-11-11' }, { lid: 'L', un: 'MY55', p: 0, checkout: '2026-11-10' }]);
   assert.equal(u.length, 1); assert.equal(u[0].p, 0);
 });
+
+test('prédios fora do GOV (IP, RC, SI) pela tag ou pelo prefixo', async () => {
+  const { foraDoGov } = await import('../src/gov.js');
+  const L = ['IP', 'RC', 'SI'];
+  assert.equal(foraDoGov('IP34', '', L), true);
+  assert.equal(foraDoGov('RC23', 'RC - Sanfran Riachuelo', L), true);
+  assert.equal(foraDoGov('SI706', '', L), true);
+  assert.equal(foraDoGov('SE1604', 'SE - Sé', L), false);
+  assert.equal(foraDoGov('SL617', '', L), false);
+  assert.equal(foraDoGov('ROSP 172 - Premium', '', L), false);
+});

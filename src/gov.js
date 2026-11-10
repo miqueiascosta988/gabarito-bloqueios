@@ -35,6 +35,12 @@ export function porUnidade(itens) {
   return [...m.values()];
 }
 
+// Prédios que o GOV não atende (sigla da tag "IP - ..." ou prefixo da unidade "IP34")
+export const foraDoGov = (un, tag, lista) => {
+  const sig = (String(tag || '').match(/^\s*([A-Z]{2,4})\s*-/) || String(un || '').toUpperCase().match(/^([A-Z]{2,4})(?=\d)/) || [])[1] || '';
+  return lista.includes(sig);
+};
+
 const dm = s => `${s.slice(8, 10)}/${s.slice(5, 7)}`;
 export function prioridade(checkout, proximo) {
   if (!proximo) return 3;

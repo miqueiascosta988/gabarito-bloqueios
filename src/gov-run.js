@@ -4,11 +4,12 @@ import { CFG, hojeSP, agoraSP, addDia } from './config.js';
 import { criaSheets } from './sheets.js';
 import { criaGuesty, listaListings, lerBloqueios } from './guesty.js';
 import { I } from './gabarito.js';
-import { decideRegra, prioridade, montaMensagem, porUnidade } from './gov.js';
+import { decideRegra, prioridade, montaMensagem, porUnidade, foraDoGov } from './gov.js';
 import { classificaIA } from './ia.js';
 
 const log = console.log;
 const GRUPO = (process.env.GOV_GRUPO || 'S0B45L13KDG').trim(), CANAL = (process.env.GOV_CANAL || 'C0CGD9MD078').trim();
+const EXCLUIR = (process.env.GOV_EXCLUIR_PREDIOS || 'IP,RC,SI').split(',').map(x => x.trim().toUpperCase()).filter(Boolean);
 const WEBHOOK = (process.env.MAKE_WEBHOOK_GOV || '').trim();
 const sh = await criaSheets(), P = CFG.planilha;
 const hoje = hojeSP(), amanha = addDia(hoje, 1), agora = agoraSP();
@@ -42,6 +43,7 @@ try {
     const checkout = addDia(b.fim, 1);
     if (checkout !== hoje && checkout !== amanha) continue;
     const m = mae[b.id];
+    if (foraDoGov(b.un, b.tag, EXCLUIR)) continue;
     cands.push({ id: b.id, lid: b.lid, un: b.un, checkout, nota: b.nota, categoria: m ? m[I['Categoria']] : '' });
   }
   for (const m of base) {                           // retirado antes do previsto: estava na base, sumiu da Guesty hoje
@@ -49,6 +51,7 @@ try {
     const ini = String(m[I['Início']]), checkout = String(m[I['Checkout']]);
     if (!(ini <= amanha && checkout > hoje)) continue;  // só se o bloqueio estava valendo agora
     if (String(m[I['Status']]).startsWith('Encerrado')) continue;
+    if (foraDoGov(m[I['Unidade']], m[I['Prédio (tag)']], EXCLUIR)) continue;
     cands.push({ id: m[0], lid: m[I['Listing ID']], un: m[I['Unidade']], checkout: hoje, nota: m[I['Nota (Guesty)']], categoria: m[I['Categoria']], retirado: true });
   }
 
