@@ -4,6 +4,7 @@ import { segmento, nicknameValido, distribui } from '../src/distribui.js';
 
 test('segmento: ordem e palavra inteira', () => {
   assert.equal(segmento('Unidade vendida', '').seg, 'Distrato');
+  assert.equal(segmento('Possível troca SP1309 devido a Distrato', '').seg, 'Reservas');
   assert.equal(segmento('COMERCIAL - FOTOS', '').seg, 'Fotos');
   assert.equal(segmento('Manutenção - Instalação de fechadura', '').seg, 'MNT-Fechadura');
   assert.equal(segmento('Corretiva - Conserto do A/C', '').seg, 'MNT-Ar Condicionado');
@@ -44,7 +45,7 @@ test('distribui: vigência, nickname e destino múltiplo', () => {
     L('e', 'BC99', '2026-11-01', '2026-11-20', 'pintura'),          // nickname proibido
     L('f', 'SE1608', '2026-11-01', '2028-11-20', 'Distrato Housi', 'Não'), // listing inativo → fora
   ] });
-  assert.deepEqual(cont, { total: 6, fimPassado: 1, inicioFuturo: 1, inativo: 1, nickname: 1, mantidos: 2 });
+  assert.deepEqual(cont, { total: 6, removido: 0, fimPassado: 1, inicioFuturo: 1, inativo: 1, nickname: 1, mantidos: 2 });
   assert.equal(porAba['Distrato'].length, 1); assert.equal(porAba['Proprietário'], undefined);
   assert.equal(porAba['Manutenção'][0][11], 'Começa em breve');
 });

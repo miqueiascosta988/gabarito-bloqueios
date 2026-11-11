@@ -6,7 +6,7 @@ import { addDia } from './config.js';
 // Palavras-chave: "*" no fim = prefixo (vendid* pega vendida/vendido); sem "*" = palavra inteira (porta ≠ portaria).
 const R = (...ks) => ks;
 export const SEGMENTOS = [
-  { seg: 'Distrato', kw: R('distrato*', 'dsitrato*', 'churn*', 'chrun*', 'vendid*', 'venda', 'saindo da base', 'saindo da gestao', 'fora da base', 'termino de contrato', 'vencimento do contrato'), motivo: ['offboarded', 'deactivated'] },
+  { seg: 'Distrato', ex: R('possivel troca', 'troca*'), kw: R('distrato*', 'dsitrato*', 'churn*', 'chrun*', 'vendid*', 'venda', 'saindo da base', 'saindo da gestao', 'fora da base', 'termino de contrato', 'vencimento do contrato'), motivo: ['offboarded', 'deactivated'] },
   { seg: 'Reservas', kw: R('reserva cancelada', 'arrumar reserva', 'troca', 'troca de uh', 'realocac*', 'realocad*', 'late check*', 'late-check*',
       'early check*', 'early-check*', 'prorrogac*', 'uh ocupada', 'unidade ocupada', 'hospede*', 'overbooking'),
     // "troca da fechadura/colchão…" é manutenção, não troca de hóspede
@@ -70,12 +70,14 @@ export const HEAD = ['Block ID', 'Unidade', 'Prédio (tag)', 'Início', 'Última
 
 export function distribui({ linhas, hoje, diasAntes = 3 }) {
   const limite = addDia(hoje, diasAntes), d = v => String(v ?? '').trim().slice(0, 10);
-  const cont = { total: 0, fimPassado: 0, inicioFuturo: 0, inativo: 0, nickname: 0, mantidos: 0 }, porAba = {}, porSeg = {};
+  const cont = { total: 0, removido: 0, fimPassado: 0, inicioFuturo: 0, inativo: 0, nickname: 0, mantidos: 0 }, porAba = {}, porSeg = {};
   for (const r of linhas) {
     if (!r || !r[C.id]) continue;
     cont.total++;
     const ini = d(r[C.ini]), fim = d(r[C.fim]);
     const { seg } = segmento(r[C.nota], r[C.motivo]);
+    // bloqueio que já não existe mais na Guesty (removido) ou encerrado não é trabalho de ninguém
+    if (/^(removido|encerrado)/i.test(String(r[C.status]).trim())) { cont.removido++; continue; }
     if (fim && fim < hoje) { cont.fimPassado++; continue; }
     // Distrato: o início é o dia em que a unidade sai da operação; o time precisa ver todas as saídas programadas
     if (ini && ini > limite && seg !== 'Distrato') { cont.inicioFuturo++; continue; }
@@ -114,10 +116,10 @@ export async function distribuiPorTipo(sh, vfId, porTipoId, hoje, agora, log = c
   await sh.api.spreadsheets.values.batchClear({ spreadsheetId: porTipoId, requestBody: { ranges: TODAS_ABAS.map(a => `'${a}'!A4:Q2000`) } });
   const data = TODAS_ABAS.map(a => ({ range: `'${a}'!A4`, values: secoes(porAba[a] || [], a) }));
   data.push({ range: 'Resumo!D4', values: [
-    ['Auditoria da distribuição', ''], ['Atualizado em', agora], ['Registros na VF', cont.total], ['Descartados: fim antes de hoje', cont.fimPassado],
+    ['Auditoria da distribuição', ''], ['Atualizado em', agora], ['Registros na VF', cont.total], ['Descartados: removido da Guesty / encerrado', cont.removido], ['Descartados: fim antes de hoje', cont.fimPassado],
     ['Descartados: início depois de 3 dias (exceto distrato)', cont.inicioFuturo], ['Descartados: listing inativo na Guesty', cont.inativo], ['Descartados: nickname', cont.nickname], ['Mantidos', cont.mantidos], ['', ''],
     ['Segmento', 'Bloqueios'], ...Object.entries(porSeg).sort((a, b) => b[1] - a[1])] });
   await sh.escrever(porTipoId, data);
-  const txt = `Times: ${cont.mantidos} de ${cont.total} mantidos (fim passado ${cont.fimPassado}, início futuro ${cont.inicioFuturo}, inativos ${cont.inativo}, nickname ${cont.nickname})`;
+  const txt = `Times: ${cont.mantidos} de ${cont.total} mantidos (removidos ${cont.removido}, fim passado ${cont.fimPassado}, início futuro ${cont.inicioFuturo}, inativos ${cont.inativo}, nickname ${cont.nickname})`;
   log(txt); return txt;
 }
