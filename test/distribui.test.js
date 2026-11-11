@@ -4,6 +4,9 @@ import { segmento, nicknameValido, distribui } from '../src/distribui.js';
 
 test('segmento: ordem e palavra inteira', () => {
   assert.equal(segmento('Unidade vendida', '').seg, 'Distrato');
+  assert.equal(segmento('Hospede do RE302 está no apartamento, devido a check-in sujo sem limpeza', '').seg, 'Limpeza');
+  assert.equal(segmento('Troca de hóspede devido a CHECKIN SUJO', '').seg, 'Limpeza');
+  assert.equal(segmento('Distrato - check in sujo', '').seg, 'Limpeza');
   assert.equal(segmento('Possível troca SP1309 devido a Distrato', '').seg, 'Reservas');
   assert.equal(segmento('COMERCIAL - FOTOS', '').seg, 'Fotos');
   assert.equal(segmento('Manutenção - Instalação de fechadura', '').seg, 'MNT-Fechadura');

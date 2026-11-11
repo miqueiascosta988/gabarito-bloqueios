@@ -6,6 +6,8 @@ import { addDia } from './config.js';
 // Palavras-chave: "*" no fim = prefixo (vendid* pega vendida/vendido); sem "*" = palavra inteira (porta ≠ portaria).
 const R = (...ks) => ks;
 export const SEGMENTOS = [
+  // PRIORIDADE MÁXIMA: check-in sujo vai sempre para o GOV programar a limpeza (vence distrato, troca, reservas…)
+  { seg: 'Limpeza', kw: R('check-in sujo', 'check-in suja', 'check in sujo', 'check in suja', 'checkin sujo', 'checkin suja', 'check-in sujeira', 'checkin com sujeira', 'check-in com sujeira') },
   { seg: 'Distrato', ex: R('possivel troca', 'troca*'), kw: R('distrato*', 'dsitrato*', 'churn*', 'chrun*', 'vendid*', 'venda', 'saindo da base', 'saindo da gestao', 'fora da base', 'termino de contrato', 'vencimento do contrato'), motivo: ['offboarded', 'deactivated'] },
   { seg: 'Reservas', kw: R('reserva cancelada', 'arrumar reserva', 'troca', 'troca de uh', 'realocac*', 'realocad*', 'late check*', 'late-check*',
       'early check*', 'early-check*', 'prorrogac*', 'uh ocupada', 'unidade ocupada', 'hospede*', 'overbooking'),
