@@ -2,7 +2,7 @@ const env = (k, d) => (process.env[k] ?? '').trim() || d;
 export const CFG = {
   planilha: env('PLANILHA_ID', '1PYllo_S6fxO8FL_wk0d4Ek44Oliqc001m9GyPHn2pJc'),
   tokensPlanilha: env('TOKENS_PLANILHA_ID', '1Undd4w72D-b7vUrtsvSRXMf14nXTcL--mqQSOdIG9-8'),
-  tokensAba: env('TOKENS_ABA', 'Tokens'),
+  tokensAba: env('TOKENS_ABA', 'Guesty'),
   colConta: Number(env('TOKENS_COL_CONTA', '0')),
   colToken: Number(env('TOKENS_COL_TOKEN', '3')),
   vfPlanilha: env('VF_PLANILHA_ID', '1ipH-gRjvW--TB8tWdaJvPHkSYK7FivRdP9K0Qt-kvVg'), // vazio desliga

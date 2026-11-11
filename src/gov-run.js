@@ -23,7 +23,7 @@ try {
 
   const [tk] = await sh.ler(CFG.tokensPlanilha, [`${CFG.tokensAba}!A1:Z`]);
   const linhas = tk.slice(1).filter(r => String(r[CFG.colConta] || '').trim() === CFG.conta);
-  if (linhas.length !== 1) throw new Error(`Esperava 1 linha "${CFG.conta}" na aba Tokens, achei ${linhas.length}`);
+  if (linhas.length !== 1) throw new Error(`Esperava 1 linha "${CFG.conta}" na aba ${CFG.tokensAba}, achei ${linhas.length}`);
   const g = criaGuesty(String(linhas[0][CFG.colToken] || '').trim(), CFG.intervaloMs);
 
   const [base, anterior] = await sh.ler(P, ['Bloqueios!A2:Y', `'${ABA}'!A5:A`]);
