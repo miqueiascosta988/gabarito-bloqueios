@@ -2,6 +2,10 @@
 // 1) vigência: em curso hoje ou começando nos próximos N dias; 2) filtro de nickname; 3) Segmento → aba(s) do time.
 import { nrm } from './gabarito.js';
 import { addDia } from './config.js';
+import { foraDoGov } from './gov.js';
+
+// Prédios que o GOV não atende: ficam fora da aba Limpeza (mesma lista do aviso de repasse)
+const EXCLUIR_GOV = (process.env.GOV_EXCLUIR_PREDIOS || 'IP,RC,SI').split(',').map(x => x.trim().toUpperCase()).filter(Boolean);
 
 // Palavras-chave: "*" no fim = prefixo (vendid* pega vendida/vendido); sem "*" = palavra inteira (porta ≠ portaria).
 const R = (...ks) => ks;
@@ -72,7 +76,7 @@ export const HEAD = ['Block ID', 'Unidade', 'Prédio (tag)', 'Início', 'Última
 
 export function distribui({ linhas, hoje, diasAntes = 3 }) {
   const limite = addDia(hoje, diasAntes), d = v => String(v ?? '').trim().slice(0, 10);
-  const cont = { total: 0, removido: 0, fimPassado: 0, inicioFuturo: 0, inativo: 0, nickname: 0, mantidos: 0 }, porAba = {}, porSeg = {};
+  const cont = { total: 0, foraGov: 0, removido: 0, fimPassado: 0, inicioFuturo: 0, inativo: 0, nickname: 0, mantidos: 0 }, porAba = {}, porSeg = {};
   for (const r of linhas) {
     if (!r || !r[C.id]) continue;
     cont.total++;
@@ -91,7 +95,10 @@ export function distribui({ linhas, hoje, diasAntes = 3 }) {
     const sit = ini > hoje ? 'Começa em breve' : 'Em curso';
     const linha = [r[C.id], r[C.un], r[C.predio], ini, fim, r[C.noites], r[C.nota], r[C.por], d(r[C.em]), r[C.tipo], r[C.status], sit, r[C.time], r[C.alerta], r[C.sev], r[C.trat], seg]
       .map(v => v ?? '');
-    for (const aba of ABAS[seg] || ['Sem classificação']) (porAba[aba] ||= []).push(linha);
+    for (const aba of ABAS[seg] || ['Sem classificação']) {
+      if (aba === 'Limpeza' && foraDoGov(r[C.un], r[C.predio], EXCLUIR_GOV)) { cont.foraGov++; continue; }
+      (porAba[aba] ||= []).push(linha);
+    }
   }
   for (const a of Object.keys(porAba)) porAba[a].sort((x, y) => (x[3] + x[1]).localeCompare(y[3] + y[1]));
   return { porAba, cont, porSeg };
@@ -119,7 +126,7 @@ export async function distribuiPorTipo(sh, vfId, porTipoId, hoje, agora, log = c
   const data = TODAS_ABAS.map(a => ({ range: `'${a}'!A4`, values: secoes(porAba[a] || [], a) }));
   data.push({ range: 'Resumo!D4', values: [
     ['Auditoria da distribuição', ''], ['Atualizado em', agora], ['Registros na VF', cont.total], ['Descartados: removido da Guesty / encerrado', cont.removido], ['Descartados: fim antes de hoje', cont.fimPassado],
-    ['Descartados: início depois de 3 dias (exceto distrato)', cont.inicioFuturo], ['Descartados: listing inativo na Guesty', cont.inativo], ['Descartados: nickname', cont.nickname], ['Mantidos', cont.mantidos], ['', ''],
+    ['Descartados: início depois de 3 dias (exceto distrato)', cont.inicioFuturo], ['Descartados: listing inativo na Guesty', cont.inativo], ['Descartados: nickname', cont.nickname], ['Fora da aba Limpeza: prédios que o GOV não atende (IP, RC, SI)', cont.foraGov], ['Mantidos', cont.mantidos], ['', ''],
     ['Segmento', 'Bloqueios'], ...Object.entries(porSeg).sort((a, b) => b[1] - a[1])] });
   await sh.escrever(porTipoId, data);
   const txt = `Times: ${cont.mantidos} de ${cont.total} mantidos (removidos ${cont.removido}, fim passado ${cont.fimPassado}, início futuro ${cont.inicioFuturo}, inativos ${cont.inativo}, nickname ${cont.nickname})`;
