@@ -33,6 +33,7 @@ jobs:
       IA_MODELO: ${{ vars.IA_MODELO }}
       SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
       SLACK_SIMULAR: ${{ inputs.etapa == 'slack (simular)' && 'sim' || '' }}
+      DIAG_UNIDADES: ${{ vars.DIAG_UNIDADES }}
       MODO_FORCADO: ${{ inputs.modo }}
       ETAPA: ${{ github.event_name == 'schedule' && (github.event.schedule == '0 14 * * *' && 'slack' || (github.event.schedule == '0 13 * * *' && 'vf' || 'gabarito')) || inputs.etapa }}
     steps:

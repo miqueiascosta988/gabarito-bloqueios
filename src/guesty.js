@@ -52,6 +52,7 @@ export async function listaListings(g) {
 // Lê o calendário em grupos e extrai os bloqueios manuais (blockRefs tipo "m").
 // Falha num grupo não derruba a execução: os listings do grupo viram "não lidos".
 export async function lerBloqueios(g, listings, desde, ate, porChamada, log = console.log) {
+  const DIAG = new Set((process.env.DIAG_UNIDADES || '').split(',').map(x => x.trim()).filter(Boolean)), raw = {};
   const info = Object.fromEntries(listings.map(x => [x.id, x]));
   const blocks = {}, naoLidos = [];
   for (let i = 0; i < listings.length; i += porChamada) {
@@ -62,11 +63,44 @@ export async function lerBloqueios(g, listings, desde, ate, porChamada, log = co
     for (const d of (r.data || {}).days || []) for (const b of d.blockRefs || []) {
       if (!b || b.type !== 'm' || !b._id || blocks[b._id]) continue;
       const l = info[d.listingId] || {};
+      if (DIAG.has(l.n)) (raw[l.n] ||= []).push(b);
       blocks[b._id] = { id: b._id, lid: d.listingId, un: l.n || '', tag: l.t || '', h: l.h || '', a: l.a || '',
         ini: String(b.startDate).slice(0, 10), fim: String(b.endDate).slice(0, 10), mot: b.blockReason || '', nota: b.note || '',
         por: b.createdBy || b.updatedBy || '', em: String(b.createdAt || '').slice(0, 10) };
     }
     if ((i / porChamada) % 10 === 9) log(`  … ${Math.min(i + porChamada, listings.length)}/${listings.length} listings`);
   }
+  if (DIAG.size) diagnostico(raw, log);
   return { blocks: Object.values(blocks), naoLidos };
+}
+
+// Bloqueio "quebrado ao meio": quando entra uma reserva no meio de um bloqueio, a Guesty divide o bloqueio
+// e a parte nova pode vir sem nota, sem motivo e com outro "criado por". Para essas partes, procura o bloqueio
+// manual da mesma unidade que termina na véspera (encostado) e herda nota, motivo e criador para CLASSIFICAR.
+// A nota real na Guesty não muda: a correção automática continua enviando a nota original (vazia).
+export async function herdaDivididos(g, blocks, log = console.log) {
+  const vazios = blocks.filter(b => !String(b.nota).trim());
+  const addDia = (s, k) => { const d = new Date(s + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + k); return d.toISOString().slice(0, 10); };
+  let herdados = 0;
+  for (const b of vazios) {
+    try {
+      const r = await g.get(`/availability-pricing/api/calendar/listings?listingIds=${b.lid}&startDate=${addDia(b.ini, -120)}&endDate=${addDia(b.ini, -1)}`);
+      const vespera = addDia(b.ini, -1);
+      const ant = ((r.data || {}).days || []).flatMap(d => d.blockRefs || [])
+        .filter(x => x && x.type === 'm' && x._id !== b.id && String(x.endDate).slice(0, 10) === vespera && String(x.note || '').trim())
+        .sort((x, y) => String(y.createdAt).localeCompare(String(x.createdAt)))[0];
+      if (!ant) continue;
+      b.notaOrig = b.nota; b.herdado = ant._id;
+      b.nota = `${ant.note} [continuação do bloqueio de ${String(ant.startDate).slice(8, 10)}/${String(ant.startDate).slice(5, 7)}]`;
+      if (!b.mot) b.motClass = ant.blockReason || '';
+      b.por = ant.createdBy || b.por; b.em = String(ant.createdAt || b.em).slice(0, 10);
+      herdados++;
+    } catch (e) { log(`  ! não consegui ver o bloqueio anterior de ${b.un}: ${e.message}`); }
+  }
+  if (vazios.length) log(`  ${vazios.length} bloqueios sem nota · ${herdados} herdaram a nota do bloqueio anterior (quebrado ao meio)`);
+}
+
+// Diagnóstico: mostra no log os campos crus dos bloqueios das unidades listadas em DIAG_UNIDADES (ex.: "LA508,HT709")
+export function diagnostico(rawPorUnidade, log = console.log) {
+  for (const [un, refs] of Object.entries(rawPorUnidade)) log(`  [diag] ${un}: ${JSON.stringify(refs).slice(0, 3000)}`);
 }

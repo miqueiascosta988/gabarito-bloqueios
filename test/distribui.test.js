@@ -69,3 +69,10 @@ test('aba Limpeza ignora IP, RC e SI', async () => {
   assert.deepEqual(porAba['Limpeza'].map(r => r[1]), ['RM106']);
   assert.equal(cont.foraGov, 2);
 });
+
+test('motivo Cleaning vai para Limpeza; "não prorrogar" vai para Reservas', async () => {
+  const { segmento } = await import('../src/distribui.js');
+  assert.equal(segmento('FALTA DE PRESTADOR', 'Cleaning').seg, 'Limpeza');
+  assert.equal(segmento('Saida mensalista', 'Cleaning').seg, 'Limpeza');
+  assert.equal(segmento('NÃO PRORROGAR', 'Other').seg, 'Reservas');
+});

@@ -2,7 +2,7 @@
 // Lê a Guesty na hora (sem alterar nada), usa a planilha mãe para tipo/histórico, grava a aba "Repasse GOV" e envia ao Make (webhook → Slack).
 import { CFG, hojeSP, agoraSP, addDia } from './config.js';
 import { criaSheets } from './sheets.js';
-import { criaGuesty, listaListings, lerBloqueios } from './guesty.js';
+import { criaGuesty, listaListings, lerBloqueios, herdaDivididos } from './guesty.js';
 import { I } from './gabarito.js';
 import { decideRegra, prioridade, montaMensagem, porUnidade, foraDoGov } from './gov.js';
 import { classificaIA } from './ia.js';
@@ -33,6 +33,7 @@ try {
   // leitura na hora: só listings ativos, janela curta (hoje-1 .. amanhã+1)
   const listings = (await listaListings(g)).filter(l => l.a === 'Sim');
   const { blocks, naoLidos } = await lerBloqueios(g, listings, addDia(hoje, -1), addDia(amanha, 1), CFG.listingsPorChamada, log);
+  await herdaDivididos(g, blocks.filter(b => { const c = addDia(b.fim, 1); return c === hoje || c === amanha; }), log);
   const vivos = new Set(blocks.map(b => b.id));
   // listings que AINDA têm bloqueio manual valendo hoje (editar um bloqueio na Guesty pode trocar o ID: não é retirada)
   const bloqueadoHoje = new Set(blocks.filter(b => b.ini <= hoje && addDia(b.fim, 1) > hoje).map(b => b.lid));

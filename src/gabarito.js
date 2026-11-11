@@ -41,7 +41,7 @@ export function montaBase({ blocks, naoLidos, regras, atual, hoje, agora }) {
     else if (!alvo) st = b.mot ? (temNota ? 'Sem regra – conferir' : 'Sem nota – conferir') : (temNota ? 'Preencher – sem regra e sem motivo' : 'Preencher – sem nota e sem motivo');
     else if (alvo === b.mot) st = 'OK';
     else if (b.a !== 'Sim') st = 'Listing inativo – não alterado';
-    else { st = 'Divergente'; acoes.push({ id: b.id, lid: b.lid, un: b.un, ini: b.ini, fim: b.fim, nota: b.nota, de: b.mot, para: alvo, origem: manual ? 'manual' : 'regra ' + rg.p }); }
+    else { st = 'Divergente'; acoes.push({ id: b.id, lid: b.lid, un: b.un, ini: b.ini, fim: b.fim, nota: b.herdado ? (b.notaOrig || '') : b.nota, de: b.mot, para: alvo, origem: manual ? 'manual' : 'regra ' + rg.p }); }
     const g = k => (p ? p[I[k]] : '');
     return [b.id, b.lid, b.un, b.tag, b.h, b.a, b.ini, b.fim, checkout, noites, b.nota, b.mot, rg ? rg.cat : '', rg ? rg.k : '', rg ? rg.p : '', rg ? rg.mot : '', manual, st,
       g('Última ação'), g('Data da última ação'), b.por, b.em, g('Primeira leitura') || agora, agora, g('Observações')];

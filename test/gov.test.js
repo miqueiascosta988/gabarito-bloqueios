@@ -56,3 +56,14 @@ test('prédios fora do GOV (IP, RC, SI) pela tag ou pelo prefixo', async () => {
   assert.equal(foraDoGov('SL617', '', L), false);
   assert.equal(foraDoGov('ROSP 172 - Premium', '', L), false);
 });
+
+test('bloqueio quebrado ao meio herda nota e criador do anterior encostado', async () => {
+  const { herdaDivididos } = await import('../src/guesty.js');
+  const g = { get: async () => ({ data: { days: [{ blockRefs: [
+    { _id: 'old', type: 'm', startDate: '2026-11-01', endDate: '2026-11-09', note: 'Limpeza pesada', blockReason: 'Cleaning', createdBy: 'vanessa', createdAt: '2026-10-30' },
+    { _id: 'x', type: 'm', startDate: '2026-10-01', endDate: '2026-10-05', note: 'outro', createdBy: 'z' }] }] } }) };
+  const b = [{ id: 'new', lid: 'L', un: 'LA508', ini: '2026-11-10', fim: '2026-11-12', nota: '', mot: '', por: 'bruna', em: '2026-11-09' }];
+  await herdaDivididos(g, b, () => {});
+  assert.match(b[0].nota, /^Limpeza pesada \[continuação do bloqueio de 01\/11\]/);
+  assert.equal(b[0].por, 'vanessa'); assert.equal(b[0].notaOrig, ''); assert.equal(b[0].herdado, 'old');
+});

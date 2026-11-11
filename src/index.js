@@ -1,6 +1,6 @@
 import { CFG, hojeSP, agoraSP, addDia } from './config.js';
 import { criaSheets } from './sheets.js';
-import { criaGuesty, listaListings, lerBloqueios } from './guesty.js';
+import { criaGuesty, listaListings, lerBloqueios, herdaDivididos } from './guesty.js';
 import { HEAD, lerRegras, montaBase, aplicaResultados, resumo } from './gabarito.js';
 import { corrigir } from './corrigir.js';
 import { sincronizaVF } from './vf.js';
@@ -26,6 +26,7 @@ try {
   const listings = await listaListings(g);
   log(`${listings.length} listings`);
   const { blocks, naoLidos } = await lerBloqueios(g, listings, addDia(hoje, -CFG.diasAntes), addDia(hoje, CFG.diasDepois), CFG.listingsPorChamada, log);
+  await herdaDivididos(g, blocks, log);
   log(`${blocks.length} bloqueios manuais lidos · ${naoLidos.length} listings não lidos`);
 
   // 3) Leitura FRESCA da planilha (depois da Guesty, para não perder edições feitas durante a execução)
