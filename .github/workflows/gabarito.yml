@@ -6,7 +6,7 @@ on:
       etapa:
         description: 'O que rodar'
         type: choice
-        options: ['gabarito', 'vf', 'gabarito + vf', 'gov', 'slack', 'slack (simular)']
+        options: ['gabarito', 'vf', 'gabarito + vf', 'gov', 'slack', 'slack (simular)', 'tratativas', 'tratativas (simular)']
         default: 'gabarito'
       modo:
         description: 'Forçar modo (vazio = usa Painel!B3)'
@@ -33,7 +33,8 @@ jobs:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       IA_MODELO: ${{ vars.IA_MODELO }}
       SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
-      SLACK_SIMULAR: ${{ inputs.etapa == 'slack (simular)' && 'sim' || '' }}
+      SLACK_SIMULAR: ${{ (inputs.etapa == 'slack (simular)' || inputs.etapa == 'tratativas (simular)') && 'sim' || '' }}
+      PIPEFY_TOKEN: ${{ secrets.PIPEFY_TOKEN }}
       DIAG_UNIDADES: ${{ vars.DIAG_UNIDADES }}
       MODO_FORCADO: ${{ inputs.modo }}
       ETAPA: ${{ github.event_name == 'schedule' && (github.event.schedule == '0 14 * * *' && 'slack' || (github.event.schedule == '0 13 * * *' && 'vf' || 'gabarito')) || inputs.etapa }}
@@ -57,3 +58,6 @@ jobs:
       - name: Avisos no Slack
         if: startsWith(env.ETAPA, 'slack')
         run: node src/slack-run.js
+      - name: Tratativas (Distrato)
+        if: startsWith(env.ETAPA, 'tratativas')
+        run: node src/tratativas-run.js

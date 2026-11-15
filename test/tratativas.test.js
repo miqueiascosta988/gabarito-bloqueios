@@ -1,0 +1,23 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { chaveUnidade, offboardedAtivos, paraInativar, mensagem } from '../src/tratativas.js';
+const H = ['Block ID','Listing ID','Unidade','Listing ativo','Início','Última noite','Checkout','Nota (Guesty)','Motivo atual (EN)','Status'];
+const I = Object.fromEntries(H.map((h, i) => [h, i]));
+const L = [
+  ['b1','L1','VT510','Sim','2026-09-16','2028-12-30','2028-12-31','Distrato Housi','Offboarded','OK'],
+  ['b2','L2','AS201','Sim','2026-10-23','2027-12-30','2027-12-31','DISTRATO','Offboarded','OK'],
+  ['b3','L3','CZ1102 - OFF','Não','2026-04-23','2027-12-30','2027-12-31','DISTRATO','Offboarded','OK'],
+  ['b4','L4','HT910','Sim','2026-11-15','2026-11-15','2026-11-16','late','Other','OK'],
+  ['b5','L5','EL907','Sim','2026-07-14','2026-11-01','2026-11-02','DISTRATO','Offboarded','Encerrado'],
+];
+test('chave de unidade ignora sufixo off', () => { assert.equal(chaveUnidade('CZ1102 - OFF'), 'cz1102'); assert.equal(chaveUnidade('KB1501 OFF'), 'kb1501'); });
+test('só Offboarded vigente de listing ativo', () => { assert.deepEqual([...offboardedAtivos(L, I, '2026-11-15').keys()], ['vt510', 'as201']); });
+test('card concluído só pede inativação se houver Offboarded ativo', () => {
+  const off = offboardedAtivos(L, I, '2026-11-15');
+  const r = paraInativar([{ id: '1', title: 'VT510', finished_at: '2026-10-02T10:00:00Z' }, { id: '2', title: 'HT910', finished_at: '2026-10-05' }, { id: '3', title: 'CZ1102', finished_at: '2026-10-05' }], off);
+  assert.deepEqual(r.map(x => x.un), ['VT510']);
+});
+test('mensagem marca customer e otas', () => {
+  const t = mensagem({ reservas: [{ un: 'SN303A', res: [{ cod: 'HMZ', in: '2026-11-20', out: '2026-11-23', canal: 'airbnb2' }] }], inativar: [{ un: 'VT510', card: '1', concluido: '2026-10-02' }], customer: 'SC', otas: 'SO', pessoas: ['U1'] });
+  assert.match(t, /<!subteam\^SC> <@U1>/); assert.match(t, /SN303A\*: HMZ \(20\/11–23\/11, airbnb2\)/); assert.match(t, /<!subteam\^SO>/); assert.match(t, /VT510\* \(card 1, concluído em 02\/10\)/);
+});
