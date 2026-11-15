@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chaveUnidade, offboardedAtivos, paraInativar, mensagem, sobrepoe } from '../src/tratativas.js';
+import { chaveUnidade, offboardedAtivos, paraInativar, mensagem, sobrepoe, curta } from '../src/tratativas.js';
 const H = ['Block ID','Listing ID','Unidade','Listing ativo','Início','Última noite','Checkout','Nota (Guesty)','Motivo atual (EN)','Status'];
 const I = Object.fromEntries(H.map((h, i) => [h, i]));
 const L = [
@@ -19,11 +19,20 @@ test('card concluído só pede inativação se houver Offboarded ativo', () => {
 });
 test('mensagem marca customer e otas', () => {
   const t = mensagem({ reservas: [{ un: 'SN303A', blocos: [{ ini: '2026-11-03', fim: '2028-02-28' }], res: [{ cod: 'HMZ', in: '2026-11-20', out: '2026-11-23', canal: 'airbnb2' }] }], inativar: [{ un: 'VT510', card: '1', concluido: '2026-10-02' }], customer: 'SC', otas: 'SO', pessoas: ['U1'] });
-  assert.match(t, /<!subteam\^SC> <@U1>/); assert.match(t, /SN303A\* \(saída a partir de 03\/11\): HMZ \(20\/11–23\/11, airbnb2\)/); assert.match(t, /<!subteam\^SO>/); assert.match(t, /VT510\* \(card 1, concluído em 02\/10\)/);
+  assert.match(t, /<!subteam\^SC> <@U1>/); assert.match(t, /SN303A\* \(saída a partir de 03\/11\/26\): HMZ \(20\/11\/26–23\/11\/26, airbnb2\)/); assert.match(t, /<!subteam\^SO>/); assert.match(t, /VT510\* \(card 1, concluído em 02\/10\/26\) — sem reservas/);
 });
 test('reserva antes do bloqueio Saída não conta', () => {
   const b = [{ ini: '2028-11-30', fim: '2028-12-31' }];
   assert.equal(sobrepoe({ in: '2026-11-13', out: '2026-11-21' }, b), false);
   assert.equal(sobrepoe({ in: '2028-11-29', out: '2028-12-01' }, b), true);
   assert.equal(sobrepoe({ in: '2028-11-28', out: '2028-11-30' }, b), false);
+});
+test('curta duração: < 28 noites e fora de Aluguel', () => {
+  assert.equal(curta({ in: '2027-03-01', out: '2027-03-05', canal: 'airbnb2' }), true);
+  assert.equal(curta({ in: '2026-12-01', out: '2027-01-01', canal: 'Aluguel' }), false);
+  assert.equal(curta({ in: '2026-09-19', out: '2026-11-20', canal: 'airbnb2' }), false);
+});
+test('unidade com reserva futura não é liberada para inativar', () => {
+  const t = mensagem({ reservas: [], inativar: [{ un: 'X1', card: '9', concluido: '2026-11-01', aguardando: 2 }], customer: 'SC', otas: 'SO', pessoas: [] });
+  assert.match(t, /NÃO inativar ainda: 2 reserva/);
 });

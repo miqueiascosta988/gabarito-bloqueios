@@ -27,7 +27,10 @@ export function paraInativar(cards, off) {
 // reserva [in, out) sobrepõe algum bloqueio [ini, fim] (fim = última noite)
 export const sobrepoe = (r, blocos) => blocos.some(b => r.in <= b.fim && r.out > b.ini);
 
-const br = d => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+// curta duração: menos de 28 noites e não é contrato de aluguel
+export const curta = r => !/aluguel/i.test(r.canal) && (Date.parse(r.out) - Date.parse(r.in)) / 864e5 < 28;
+
+const br = d => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(2, 4)}`;
 export function mensagem({ reservas, inativar, customer, otas, pessoas }) {
   const partes = [];
   if (reservas.length) {
@@ -36,7 +39,9 @@ export function mensagem({ reservas, inativar, customer, otas, pessoas }) {
   }
   if (inativar.length) {
     partes.push(`:no_entry: <!subteam^${otas}> — *distrato concluído no Pipefy, bloqueio Saída na Guesty, mas o listing segue ativo*: inativar na Guesty.`);
-    for (const u of inativar) partes.push(`• *${u.un}* (card ${u.card}, concluído em ${br(u.concluido)})`);
+    const ok = inativar.filter(u => !u.aguardando), esp = inativar.filter(u => u.aguardando);
+    for (const u of ok) partes.push(`• *${u.un}* (card ${u.card}, concluído em ${br(u.concluido)}) — sem reservas futuras, pode inativar`);
+    for (const u of esp) partes.push(`• :hourglass: *${u.un}* — NÃO inativar ainda: ${u.aguardando} reserva(s) futura(s) a resolver`);
   }
   return partes.join('\n');
 }
