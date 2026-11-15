@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chaveUnidade, offboardedAtivos, paraInativar, mensagem } from '../src/tratativas.js';
+import { chaveUnidade, offboardedAtivos, paraInativar, mensagem, sobrepoe } from '../src/tratativas.js';
 const H = ['Block ID','Listing ID','Unidade','Listing ativo','Início','Última noite','Checkout','Nota (Guesty)','Motivo atual (EN)','Status'];
 const I = Object.fromEntries(H.map((h, i) => [h, i]));
 const L = [
@@ -18,6 +18,12 @@ test('card concluído só pede inativação se houver Offboarded ativo', () => {
   assert.deepEqual(r.map(x => x.un), ['VT510']);
 });
 test('mensagem marca customer e otas', () => {
-  const t = mensagem({ reservas: [{ un: 'SN303A', res: [{ cod: 'HMZ', in: '2026-11-20', out: '2026-11-23', canal: 'airbnb2' }] }], inativar: [{ un: 'VT510', card: '1', concluido: '2026-10-02' }], customer: 'SC', otas: 'SO', pessoas: ['U1'] });
-  assert.match(t, /<!subteam\^SC> <@U1>/); assert.match(t, /SN303A\*: HMZ \(20\/11–23\/11, airbnb2\)/); assert.match(t, /<!subteam\^SO>/); assert.match(t, /VT510\* \(card 1, concluído em 02\/10\)/);
+  const t = mensagem({ reservas: [{ un: 'SN303A', blocos: [{ ini: '2026-11-03', fim: '2028-02-28' }], res: [{ cod: 'HMZ', in: '2026-11-20', out: '2026-11-23', canal: 'airbnb2' }] }], inativar: [{ un: 'VT510', card: '1', concluido: '2026-10-02' }], customer: 'SC', otas: 'SO', pessoas: ['U1'] });
+  assert.match(t, /<!subteam\^SC> <@U1>/); assert.match(t, /SN303A\* \(saída a partir de 03\/11\): HMZ \(20\/11–23\/11, airbnb2\)/); assert.match(t, /<!subteam\^SO>/); assert.match(t, /VT510\* \(card 1, concluído em 02\/10\)/);
+});
+test('reserva antes do bloqueio Saída não conta', () => {
+  const b = [{ ini: '2028-11-30', fim: '2028-12-31' }];
+  assert.equal(sobrepoe({ in: '2026-11-13', out: '2026-11-21' }, b), false);
+  assert.equal(sobrepoe({ in: '2028-11-29', out: '2028-12-01' }, b), true);
+  assert.equal(sobrepoe({ in: '2028-11-28', out: '2028-11-30' }, b), false);
 });

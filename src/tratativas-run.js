@@ -6,7 +6,7 @@ import { CFG, hojeSP, agoraSP } from './config.js';
 import { criaSheets } from './sheets.js';
 import { criaGuesty } from './guesty.js';
 import { postaSlack } from './slack.js';
-import { offboardedAtivos, paraInativar, mensagem, chaves } from './tratativas.js';
+import { offboardedAtivos, paraInativar, mensagem, chaves, sobrepoe } from './tratativas.js';
 
 const env = (k, d) => (process.env[k] || '').trim() || d;
 const CANAL = env('CANAL_DISTRATO', 'C0CGF34M2AE');           // #bloqueios-distrato
@@ -51,12 +51,15 @@ try {
     const f = encodeURIComponent(JSON.stringify([{ field: 'listingId', operator: '$eq', value: u.lid }, { field: 'checkOut', operator: '$gt', value: hoje },
       { field: 'status', operator: '$in', value: ['confirmed', 'reserved'] }]));
     const r = await g.get(`/reservations?fields=confirmationCode%20checkIn%20checkOut%20source&limit=50&filters=${f}`);
+    // só reservas que caem DENTRO de algum bloqueio Saída (antes do distrato começar não há conflito)
     const res = (r.results || []).map(x => ({ cod: x.confirmationCode, in: String(x.checkIn).slice(0, 10), out: String(x.checkOut).slice(0, 10), canal: x.source || '' }))
-      .sort((a, b) => a.in.localeCompare(b.in));
+      .filter(x => sobrepoe(x, u.blocos)).sort((a, b) => a.in.localeCompare(b.in));
     if (res.length) reservas.push({ ...u, res });
   }
   const cards = await pipefy(pfToken);
-  const inativar = paraInativar(cards, off);
+  // confirma na Guesty, agora, que o listing continua ativo (a planilha mãe é da leitura das 08:00)
+  const inativar = [];
+  for (const u of paraInativar(cards, off)) { const l = await g.get(`/listings/${u.lid}?fields=active`); if (l.active) inativar.push(u); }
   log(`${reservas.length} unidades com reserva futura · ${cards.length} cards concluídos desde ${DESDE} · ${inativar.length} para inativar`);
 
   const atual = chaves(reservas, inativar), antes = new Set(JSON.parse((est[0] || [])[0] || '[]'));

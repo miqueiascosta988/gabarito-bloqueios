@@ -24,12 +24,15 @@ export function paraInativar(cards, off) {
   return out.sort((a, b) => a.un.localeCompare(b.un));
 }
 
+// reserva [in, out) sobrepõe algum bloqueio [ini, fim] (fim = última noite)
+export const sobrepoe = (r, blocos) => blocos.some(b => r.in <= b.fim && r.out > b.ini);
+
 const br = d => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 export function mensagem({ reservas, inativar, customer, otas, pessoas }) {
   const partes = [];
   if (reservas.length) {
     partes.push(`:rotating_light: <!subteam^${customer}> ${pessoas.map(p => `<@${p}>`).join(' ')} — *unidades em distrato com reserva futura*: realocar ou cancelar.`);
-    for (const u of reservas) partes.push(`• *${u.un}*: ` + u.res.map(r => `${r.cod} (${br(r.in)}–${br(r.out)}, ${r.canal})`).join(' · '));
+    for (const u of reservas) partes.push(`• *${u.un}* (saída a partir de ${br(u.blocos.map(b => b.ini).sort()[0])}): ` + u.res.map(r => `${r.cod} (${br(r.in)}–${br(r.out)}, ${r.canal})`).join(' · '));
   }
   if (inativar.length) {
     partes.push(`:no_entry: <!subteam^${otas}> — *distrato concluído no Pipefy, bloqueio Saída na Guesty, mas o listing segue ativo*: inativar na Guesty.`);
