@@ -74,7 +74,11 @@ try {
   let res = 'Sem novidade';
   if (novo && texto) {
     if (SIMULAR) { log('--- SIMULAÇÃO, mensagem não enviada ---\n' + texto); res = 'Simulado'; }
-    else { await postaSlack(env('SLACK_BOT_TOKEN', ''), CANAL, texto); res = '✅ Avisado'; }
+    else if (env('SLACK_BOT_TOKEN', '')) { await postaSlack(env('SLACK_BOT_TOKEN', ''), CANAL, texto); res = '✅ Avisado'; }
+    else if (env('MAKE_WEBHOOK_SLACK', '')) {  // sem token do bot: o Make posta pela conexão "360 BOT"
+      const r = await fetch(env('MAKE_WEBHOOK_SLACK', ''), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ canal: CANAL, texto }), signal: AbortSignal.timeout(30000) });
+      if (!r.ok) throw new Error(`Webhook do Make respondeu HTTP ${r.status}`); res = '✅ Avisado (via Make)';
+    } else throw new Error('Configure o secret SLACK_BOT_TOKEN ou MAKE_WEBHOOK_SLACK');
   }
   await sh.escrever(P, [{ range: `'${ABA}'!A1:B3`, values: [['Distrato – último resultado', `${agora} · ${res} · ${reservas.length} com reserva · ${inativar.length} para inativar`],
     ['Estado (não editar)', SIMULAR ? ((est[0] || [])[0] || '[]') : JSON.stringify(atual)], ['Mensagem', texto || '(nada a avisar)']] }]);

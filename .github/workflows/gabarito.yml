@@ -34,6 +34,7 @@ jobs:
       IA_MODELO: ${{ vars.IA_MODELO }}
       SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
       SLACK_SIMULAR: ${{ (inputs.etapa == 'slack (simular)' || inputs.etapa == 'tratativas (simular)') && 'sim' || '' }}
+      MAKE_WEBHOOK_SLACK: ${{ secrets.MAKE_WEBHOOK_SLACK }}
       PIPEFY_TOKEN: ${{ secrets.PIPEFY_TOKEN }}
       DIAG_UNIDADES: ${{ vars.DIAG_UNIDADES }}
       MODO_FORCADO: ${{ inputs.modo }}
