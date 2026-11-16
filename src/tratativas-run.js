@@ -7,6 +7,7 @@ import { criaSheets } from './sheets.js';
 import { criaGuesty } from './guesty.js';
 import { postaSlack } from './slack.js';
 import { analisa, mensagem as msgMnt } from './manutencao.js';
+import { bloqueioSobreReserva, reservasSobrepostas, mensagem as msgRes, chavesReservas } from './reservas.js';
 import { offboardedAtivos, paraInativar, mensagem, chaves, sobrepoe, curta } from './tratativas.js';
 
 const env = (k, d) => (process.env[k] || '').trim() || d;
@@ -14,6 +15,7 @@ const CANAL = env('CANAL_DISTRATO', 'C0CGF34M2AE');           // #bloqueios-dist
 const CUSTOMER = env('GRUPO_CUSTOMER', 'S09KAJK51NZ');        // @team-customer
 const OTAS = env('GRUPO_OTAS', 'S09E3LDLSSC');                // @team-otas
 const CANAL_MNT = env('CANAL_MANUTENCAO', 'C0CG9VC6CHK'), GRUPO_MNT = env('GRUPO_MANUTENCAO', 'S0B1XJWRQQ4');
+const CANAL_RES = env('CANAL_RESERVAS', 'C0CGD9VG1PG'), JANELA_RES = Number(env('JANELA_RESERVAS', '90'));
 const PESSOAS = env('PESSOAS_CUSTOMER', 'U0930HJEBPC,U06RCDACJ07').split(',');  // Jeniffer, Stella
 const PIPE = env('PIPE_DISTRATO', '302907056'), FASE = env('FASE_CONCLUIDO', '318332815'), DESDE = env('DISTRATO_DESDE', '2026-09-01');
 const SIMULAR = /^(sim|true|1)$/i.test(env('SLACK_SIMULAR', ''));
@@ -53,7 +55,7 @@ try {
   const pfToken = env('PIPEFY_TOKEN', String((pf.find(r => r[0] === 'Claude') || [])[1] || '').trim());
   if (!pfToken) throw new Error('Token do Pipefy não encontrado (secret PIPEFY_TOKEN ou aba Pipefy, linha "Claude")');
 
-  const [base, est, estM] = await sh.ler(P, ['Bloqueios!A1:V', `'${ABA}'!B2`, `'${ABA}'!B6`]);
+  const [base, est, estM, estR] = await sh.ler(P, ['Bloqueios!A1:V', `'${ABA}'!B2`, `'${ABA}'!B6`, `'${ABA}'!B10`]);
   const I = Object.fromEntries(base[0].map((h, i) => [h, i]));
   const off = offboardedAtivos(base.slice(1), I, hoje);
   log(`${off.size} unidades ativas com bloqueio Saída (Offboarded)`);
@@ -101,6 +103,31 @@ try {
   await sh.escrever(P, [{ range: `'${ABA}'!A5:B7`, values: [['Manutenção – último resultado', `${agora} · ${resM} · ${todos.length} ativos · ${novosM.length} novos · ${todos.filter(b => b.estourado).length} fora do SLA`],
     ['Estado manutenção (não editar)', SIMULAR ? ((estM[0] || [])[0] || '[]') : JSON.stringify(todos.map(b => b.id))], ['Mensagem manutenção', textoM]] }]);
   log('Manutenção: ' + resM);
+
+  // ---------- Reservas: overbooking (reserva x reserva) e bloqueio manual em cima de reserva, próximos JANELA_RES dias
+  const lim = addDia(hoje, JANELA_RES), todasR = [];
+  for (let skip = 0, total = 1; skip < total; skip += 100) {
+    const f = encodeURIComponent(JSON.stringify([{ field: 'checkOut', operator: '$gt', value: hoje }, { field: 'checkIn', operator: '$lt', value: lim },
+      { field: 'status', operator: '$in', value: ['confirmed'] }]));
+    const r = await g.get(`/reservations?fields=_id%20confirmationCode%20checkIn%20checkOut%20source%20listingId%20listing.nickname%20listing.type&limit=100&sort=_id&skip=${skip}&filters=${f}`);
+    total = r.count || 0;
+    todasR.push(...(r.results || []).filter(x => x.listing?.type !== 'MTL').map(x => ({ id: x._id, lid: x.listingId, un: x.listing?.nickname || x.listingId, cod: x.confirmationCode,
+      in: String(x.checkIn).slice(0, 10), out: String(x.checkOut).slice(0, 10), canal: x.source || '' })));
+  }
+  // a API repete itens entre páginas: uma vez por _id. Listing "MTL" (prédio/grupo) não é unidade: fica fora.
+  const unicas = [...new Map(todasR.map(x => [x.id, x])).values()]; todasR.length = 0; todasR.push(...unicas);
+  const blocos = base.slice(1).filter(r => r[I['Block ID']] && r[I['Listing ativo']] === 'Sim' && !/encerr|removid/i.test(r[I['Status']] || '')
+    && String(r[I['Última noite']] || '') >= hoje && String(r[I['Início']] || '') < lim)
+    .map(r => ({ id: r[I['Block ID']], lid: r[I['Listing ID']], un: r[I['Unidade']], ini: r[I['Início']], fim: r[I['Última noite']],
+      mot: r[I['Motivo atual (EN)']], nota: String(r[I['Nota (Guesty)']] || '').replace(/\s+/g, ' ').slice(0, 50), por: String(r[I['Criado por']] || '').split('@')[0] }));
+  const bloq = bloqueioSobreReserva(blocos, todasR), dupl = reservasSobrepostas(todasR);
+  const chR = chavesReservas(bloq, dupl), antesR = new Set(JSON.parse((estR[0] || [])[0] || '[]'));
+  const textoR = msgRes({ bloq, dupl, customer: CUSTOMER, pessoas: PESSOAS, hoje });
+  let resR = 'Sem novidade';
+  if (textoR && chR.some(k => !antesR.has(k))) resR = await envia(CANAL_RES, textoR);
+  await sh.escrever(P, [{ range: `'${ABA}'!A9:B11`, values: [['Reservas – último resultado', `${agora} · ${resR} · ${todasR.length} reservas lidas (${JANELA_RES} dias) · ${dupl.length} overbooking · ${bloq.length} bloqueios sobre reserva`],
+    ['Estado reservas (não editar)', SIMULAR ? ((estR[0] || [])[0] || '[]') : JSON.stringify(chR)], ['Mensagem reservas', textoR || '(nada a avisar)']] }]);
+  log('Reservas: ' + resR);
 } catch (e) {
   await sh.escrever(P, [{ range: `'${ABA}'!A1:B1`, values: [['Distrato – último resultado', `❌ Falhou em ${agora}: ${e.message}`]] }]).catch(() => {});
   console.error(e); process.exit(1);
