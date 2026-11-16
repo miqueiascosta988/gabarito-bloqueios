@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pendencias, mensagemPessoa } from '../src/semclass.js';
+import { pendencias, mensagemPessoa, sugereMotivo } from '../src/semclass.js';
 const L = [
   ['', '🔴 ATUAIS — em curso hoje, tratar (3)'],
   ['6a021966d0203c1f6bdaa269','FY1401','FY','2026-05-11','2028-03-30','690','UNIDADE SEM MOBÍLIA','allan.lustosa@360suites.com.br','','','OK'],
@@ -13,4 +13,13 @@ test('só a aba Sem classificação; vitor nunca recebe mensagem privada', () =>
   assert.deepEqual(p.map(x => [x.un, x.humano]), [['FY1401', true], ['HT1005', false], ['MC630', true], ['KB1609', false]]);
   assert.equal(p[0].problema, 'nota sem palavra-chave de nenhum motivo');
   assert.match(mensagemPessoa([p[2]]), /MC630\* · 31\/10\/26–04\/02\/28 · nota: "—" → _sem motivo e sem regra para a nota_/);
+});
+test('sugere o motivo pela nota', () => {
+  assert.equal(sugereMotivo('UNIDADE SEM MOBÍLIA - SOMENTE LOCAÇÃO'), 'Não vender');
+  assert.equal(sugereMotivo('Possível realocalão do RM106'), 'Outro');
+  assert.equal(sugereMotivo('Manutenção - troca da fechadura'), 'Problemas de manutenção');
+  assert.equal(sugereMotivo('DISTRATO'), 'Saída');
+  assert.equal(sugereMotivo('EMERGENCIA - CORTE DE LUZ'), 'Fora de serviço');
+  assert.equal(sugereMotivo(''), null);
+  assert.match(mensagemPessoa([{ un: 'X', ini: '2026-11-16', fim: '2026-11-18', nota: 'SEM MÓVEIS', problema: 'p' }], true), /Lembrete semanal[\s\S]*Sugestão: motivo \*Não vender\*/);
 });

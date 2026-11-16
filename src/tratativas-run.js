@@ -148,11 +148,13 @@ try {
   const POR_TIPO = POR_TIPO_ID;
   const [abaSC] = await sh.ler(POR_TIPO, ["'Sem classificação'!A5:Q"]);
   const pend = pendencias(abaSC, env('DM_EXCLUIR', 'vitor@360suites.com.br').split(',')), antesS = new Set(JSON.parse((estS[0] || [])[0] || '[]'));
-  const novosS = pend.filter(b => !antesS.has(b.id)), porPessoa = new Map(), sistema = [];
-  for (const b of novosS) { if (b.humano) { if (!porPessoa.has(b.por)) porPessoa.set(b.por, []); porPessoa.get(b.por).push(b); } else sistema.push(b); }
+  const segundaS = new Date(hoje + 'T12:00:00Z').getUTCDay() === 1;
+  // novos sempre; às segundas, lembrete para quem ainda tem pendência já perguntada
+  const novosS = pend.filter(b => !antesS.has(b.id) || (segundaS && b.humano)), porPessoa = new Map(), sistema = [];
+  for (const b of novosS) { if (antesS.has(b.id) && !b.humano) continue; if (b.humano) { if (!porPessoa.has(b.por)) porPessoa.set(b.por, []); porPessoa.get(b.por).push(b); } else sistema.push(b); }
   const tok = env('SLACK_BOT_TOKEN', ''), enviados = new Set(), log2 = [];
   for (const [email, itens] of porPessoa) {
-    const t = mensagemPessoa(itens) + await link('Sem classificação');
+    const t = mensagemPessoa(itens, itens.every(b => antesS.has(b.id))) + await link('Sem classificação');
     if (SIMULAR || !tok) { log2.push(`[${SIMULAR ? 'simulado' : 'sem SLACK_BOT_TOKEN'}] DM ${email}: ${itens.length}`); if (SIMULAR) log(`--- DM ${email} ---\n` + t); continue; }
     try { await dmPorEmail(tok, email, t); itens.forEach(b => enviados.add(b.id)); log2.push(`DM ${email}: ${itens.length}`); }
     catch (e) { log2.push(`falhou ${email}: ${e.slack || e.message}`); sistema.push(...itens); }  // não achou a pessoa: vai para o canal

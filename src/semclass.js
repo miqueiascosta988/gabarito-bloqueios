@@ -1,3 +1,4 @@
+import { segmento } from './distribui.js';
 // Aba Sem classificação: bloqueio sem motivo, sem nota ou com motivo divergente da nota -> mensagem privada para quem criou.
 
 const br = d => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(2, 4)}`;
@@ -21,9 +22,27 @@ export function pendencias(linhas, excluir = []) {
   }
   return out;
 }
-export function mensagemPessoa(itens) {
-  return [`Oi! :wave: Sou o robô de bloqueios da 360. Encontrei ${itens.length > 1 ? `${itens.length} bloqueios criados por você na Guesty que precisam` : 'um bloqueio criado por você na Guesty que precisa'} de ajuste — pode me dizer o que houve e corrigir a nota/motivo?`,
-    ...itens.map(b => `• *${b.un}* · ${br(b.ini)}–${br(b.fim)} · nota: "${b.nota || '—'}" → _${b.problema}_`),
+// Motivo sugerido (nome da tela da Guesty) a partir da nota
+const nrm = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const POR_SEG = { 'Distrato': 'Saída', 'Implantação': 'Integração', 'Limpeza': 'Limpeza', 'Visita': 'Bloqueio do proprietário', 'Condomínio': 'Bloqueio do proprietário',
+  'Reservas': 'Outro', 'Comercial': 'Outro', 'Fotos': 'Outro', 'Housi': 'Outro' };
+export function sugereMotivo(nota) {
+  const n = nrm(nota);
+  if (!n.trim()) return null;
+  if (/emergen|sem energia|sem luz|interdit|alagad/.test(n)) return 'Fora de serviço';
+  if (/sem mob|sem move|somente loca|apenas long|long stay|mensal|locacao longa|contrato de \d+ mes/.test(n)) return 'Não vender';
+  if (/processo de venda|negocia/.test(n)) return 'Não vender';
+  if (/vendid|distrat|churn|chrun/.test(n)) return 'Saída';
+  const seg = segmento(nota, '').seg;
+  if (seg.startsWith('MNT-')) return 'Problemas de manutenção';
+  if (/realoca|troca|reserva|hospede|late check|early check|prorroga/.test(n)) return 'Outro';
+  return POR_SEG[seg] || null;
+}
+
+export function mensagemPessoa(itens, lembrete = false) {
+  return [lembrete ? `:bell: Lembrete semanal: ${itens.length > 1 ? 'estes bloqueios continuam' : 'este bloqueio continua'} sem classificação na Guesty. Pode ajustar?` : `Oi! :wave: Sou o robô de bloqueios da 360. Encontrei ${itens.length > 1 ? `${itens.length} bloqueios criados por você na Guesty que precisam` : 'um bloqueio criado por você na Guesty que precisa'} de ajuste — pode me dizer o que houve e corrigir a nota/motivo?`,
+
+    ...itens.map(b => { const m = sugereMotivo(b.nota); return `• *${b.un}* · ${br(b.ini)}–${br(b.fim)} · nota: "${b.nota || '—'}" → _${b.problema}_\n   :point_right: ${m ? `Sugestão: motivo *${m}*` : 'Sugestão: preencher a nota dizendo o motivo do bloqueio'}`; }),
     'Motivos válidos: Saída (distrato), Integração (implantação), Problemas de manutenção, Fora de serviço, Limpeza, Bloqueio do proprietário, Não vender, Outro (hóspede/reserva). Obrigado!'].join('\n');
 }
 export function mensagemCanal(itens) {
