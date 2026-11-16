@@ -2,21 +2,33 @@
 // (1) Offboarded + listing ativo + reserva futura -> @team-customer realocar/cancelar.
 // (2) Card concluído no pipe "Distrato [360 Full]" desde 01/09 + Offboarded + listing ativo -> @team-otas inativar.
 // Só avisa o que é novo desde o último aviso (estado na aba "Tratativas" da planilha mãe).
-import { CFG, hojeSP, agoraSP } from './config.js';
+import { CFG, hojeSP, agoraSP, addDia } from './config.js';
 import { criaSheets } from './sheets.js';
 import { criaGuesty } from './guesty.js';
 import { postaSlack } from './slack.js';
+import { analisa, mensagem as msgMnt } from './manutencao.js';
 import { offboardedAtivos, paraInativar, mensagem, chaves, sobrepoe, curta } from './tratativas.js';
 
 const env = (k, d) => (process.env[k] || '').trim() || d;
 const CANAL = env('CANAL_DISTRATO', 'C0CGF34M2AE');           // #bloqueios-distrato
 const CUSTOMER = env('GRUPO_CUSTOMER', 'S09KAJK51NZ');        // @team-customer
 const OTAS = env('GRUPO_OTAS', 'S09E3LDLSSC');                // @team-otas
+const CANAL_MNT = env('CANAL_MANUTENCAO', 'C0CG9VC6CHK'), GRUPO_MNT = env('GRUPO_MANUTENCAO', 'S0B1XJWRQQ4');
 const PESSOAS = env('PESSOAS_CUSTOMER', 'U0930HJEBPC,U06RCDACJ07').split(',');  // Jeniffer, Stella
 const PIPE = env('PIPE_DISTRATO', '302907056'), FASE = env('FASE_CONCLUIDO', '318332815'), DESDE = env('DISTRATO_DESDE', '2026-09-01');
 const SIMULAR = /^(sim|true|1)$/i.test(env('SLACK_SIMULAR', ''));
 const P = CFG.planilha, ABA = 'Tratativas';
 const sh = await criaSheets(), hoje = hojeSP(), agora = agoraSP(), log = console.log;
+
+async function envia(canal, texto) {
+  if (SIMULAR) { log(`--- SIMULAÇÃO (${canal}), mensagem não enviada ---\n` + texto); return 'Simulado'; }
+  if (env('SLACK_BOT_TOKEN', '')) { await postaSlack(env('SLACK_BOT_TOKEN', ''), canal, texto); return '✅ Avisado'; }
+  if (env('MAKE_WEBHOOK_SLACK', '')) {
+    const r = await fetch(env('MAKE_WEBHOOK_SLACK', ''), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ canal, texto }), signal: AbortSignal.timeout(30000) });
+    if (!r.ok) throw new Error(`Webhook do Make respondeu HTTP ${r.status}`); return '✅ Avisado (via Make)';
+  }
+  throw new Error('Configure o secret SLACK_BOT_TOKEN ou MAKE_WEBHOOK_SLACK');
+}
 
 async function pipefy(token) {
   const out = []; let cur = null;
@@ -41,7 +53,7 @@ try {
   const pfToken = env('PIPEFY_TOKEN', String((pf.find(r => r[0] === 'Claude') || [])[1] || '').trim());
   if (!pfToken) throw new Error('Token do Pipefy não encontrado (secret PIPEFY_TOKEN ou aba Pipefy, linha "Claude")');
 
-  const [base, est] = await sh.ler(P, ['Bloqueios!A1:V', `'${ABA}'!B2`]);
+  const [base, est, estM] = await sh.ler(P, ['Bloqueios!A1:V', `'${ABA}'!B2`, `'${ABA}'!B6`]);
   const I = Object.fromEntries(base[0].map((h, i) => [h, i]));
   const off = offboardedAtivos(base.slice(1), I, hoje);
   log(`${off.size} unidades ativas com bloqueio Saída (Offboarded)`);
@@ -72,17 +84,23 @@ try {
   const novo = atual.some(k => !antes.has(k));
   const texto = mensagem({ reservas, inativar, customer: CUSTOMER, otas: OTAS, pessoas: PESSOAS });
   let res = 'Sem novidade';
-  if (novo && texto) {
-    if (SIMULAR) { log('--- SIMULAÇÃO, mensagem não enviada ---\n' + texto); res = 'Simulado'; }
-    else if (env('SLACK_BOT_TOKEN', '')) { await postaSlack(env('SLACK_BOT_TOKEN', ''), CANAL, texto); res = '✅ Avisado'; }
-    else if (env('MAKE_WEBHOOK_SLACK', '')) {  // sem token do bot: o Make posta pela conexão "360 BOT"
-      const r = await fetch(env('MAKE_WEBHOOK_SLACK', ''), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ canal: CANAL, texto }), signal: AbortSignal.timeout(30000) });
-      if (!r.ok) throw new Error(`Webhook do Make respondeu HTTP ${r.status}`); res = '✅ Avisado (via Make)';
-    } else throw new Error('Configure o secret SLACK_BOT_TOKEN ou MAKE_WEBHOOK_SLACK');
-  }
+  if (novo && texto) res = await envia(CANAL, texto);
   await sh.escrever(P, [{ range: `'${ABA}'!A1:B3`, values: [['Distrato – último resultado', `${agora} · ${res} · ${reservas.length} com reserva · ${inativar.length} para inativar`],
     ['Estado (não editar)', SIMULAR ? ((est[0] || [])[0] || '[]') : JSON.stringify(atual)], ['Mensagem', texto || '(nada a avisar)']] }]);
-  log(res);
+  log('Distrato: ' + res);
+
+  // ---------- Manutenção: pede prazo dos NOVOS + lista os mais antigos/fora do SLA. Sem novo bloqueio, só manda na segunda-feira.
+  const todos = analisa(base.slice(1), I, hoje);
+  const antesM = new Set(JSON.parse((estM[0] || [])[0] || '[]'));
+  // 1ª execução (sem estado): considera novos os que começaram nos últimos 2 dias
+  const novosM = antesM.size ? todos.filter(b => !antesM.has(b.id)) : todos.filter(b => b.ini >= addDia(hoje, -2));
+  const segunda = new Date(hoje + 'T12:00:00Z').getUTCDay() === 1;
+  const textoM = msgMnt({ novos: novosM, todos, grupo: GRUPO_MNT });
+  let resM = 'Sem novidade';
+  if (novosM.length || segunda || !antesM.size) resM = await envia(CANAL_MNT, textoM);
+  await sh.escrever(P, [{ range: `'${ABA}'!A5:B7`, values: [['Manutenção – último resultado', `${agora} · ${resM} · ${todos.length} ativos · ${novosM.length} novos · ${todos.filter(b => b.estourado).length} fora do SLA`],
+    ['Estado manutenção (não editar)', SIMULAR ? ((estM[0] || [])[0] || '[]') : JSON.stringify(todos.map(b => b.id))], ['Mensagem manutenção', textoM]] }]);
+  log('Manutenção: ' + resM);
 } catch (e) {
   await sh.escrever(P, [{ range: `'${ABA}'!A1:B1`, values: [['Distrato – último resultado', `❌ Falhou em ${agora}: ${e.message}`]] }]).catch(() => {});
   console.error(e); process.exit(1);
