@@ -63,9 +63,9 @@ export function montaMensagem({ itens, grupo, hoje, turno, urlPlanilha }) {
   if (!itens.length) return '';
   itens = itens.slice();
   const nota = i => (i.nota || i.categoria || 'sem nota').replace(/\s*\n+\s*/g, ' / ').slice(0, 80);
-  const linha = i => `• *${i.un}* · libera ${dm(i.checkout)}${i.proximo ? ` · próximo check-in ${dm(i.proximo)}${i.conf ? ` (${i.conf})` : ''}` : ''}` +
+  const linha = i => `• ${i.destaque ? ':star: ' : ''}*${i.un}* · libera ${dm(i.checkout)}${i.proximo ? ` · próximo check-in ${dm(i.proximo)}${i.conf ? ` (${i.conf})` : ''}` : ''}` +
     ` · _${nota(i)}_${i.retirado ? ' :leftwards_arrow_with_hook:' : ''}${i.ia ? ' :robot_face:' : ''}${i.duvida ? ' :grey_question:' : ''}${i.novo ? ' :new:' : ''}`;
-  const ord = xs => xs.slice().sort((a, b) => (a.checkout + a.un).localeCompare(b.checkout + b.un));
+  const ord = xs => xs.slice().sort((a, b) => (a.prio || 3) - (b.prio || 3) || (a.checkout + a.un).localeCompare(b.checkout + b.un));
   // à tarde, late check-out vai no topo com prioridade máxima
   const late = turno === 'tarde' ? itens.filter(i => i.late) : [];
   itens = itens.filter(i => !late.includes(i));
@@ -76,6 +76,6 @@ export function montaMensagem({ itens, grupo, hoje, turno, urlPlanilha }) {
   if (dia.length) out.push('', ':large_orange_circle: *Check-in no dia seguinte*', ...ord(dia).map(linha));
   // check-in mais adiante ou sem reserva: só os nomes (detalhe fica na planilha) para a mensagem não ficar longa
   if (resto.length) out.push('', `:white_circle: *Sem pressa (check-in mais adiante ou sem reserva) — ${resto.length}:* ` + ord(resto).map(i => i.un + (i.retirado ? ' :leftwards_arrow_with_hook:' : '')).join(', '));
-  out.push('', `:leftwards_arrow_with_hook: bloqueio retirado antes do previsto · :robot_face: classificado pela IA · :grey_question: conferir · :new: novo desde o último aviso · <${urlPlanilha}|Bloqueios_por_tipo_360Suites › Limpeza>`);
+  out.push('', `:leftwards_arrow_with_hook: bloqueio retirado antes do previsto · :robot_face: classificado pela IA · :grey_question: conferir · :new: novo desde o último aviso · :star: prioridade máxima (Regras GOV) · <${urlPlanilha}|Bloqueios_por_tipo_360Suites › Limpeza>`);
   return out.join('\n');
 }

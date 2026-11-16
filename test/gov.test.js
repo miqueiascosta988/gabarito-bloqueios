@@ -81,3 +81,9 @@ test('Regras GOV: aba vence regra fixa; late check-out vai no topo à tarde', as
   assert.ok(t.indexOf('LATE CHECK-OUT') < t.indexOf('A1')); assert.match(t, /HT910/);
   assert.doesNotMatch(montaMensagem({ itens, grupo: 'G', hoje: '2026-11-16', turno: 'manhã', urlPlanilha: 'u' }), /LATE CHECK-OUT/);
 });
+
+test('prioridade da aba não muda a urgência por data', async () => {
+  const { montaMensagem } = await import('../src/gov.js');
+  const t = montaMensagem({ itens: [{ un: 'AM201', checkout: '2026-11-16', proximo: '2026-11-18', p: 2, prio: 1, destaque: true, nota: 'SEM EQUIPE' }], grupo: 'G', hoje: '2026-11-16', turno: 'manhã', urlPlanilha: 'u' });
+  assert.doesNotMatch(t, /URGENTE/); assert.match(t, /Sem pressa/);
+});

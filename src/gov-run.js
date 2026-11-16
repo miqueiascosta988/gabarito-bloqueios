@@ -83,13 +83,13 @@ try {
       if (x) { i.proximo = String(x.checkInDateLocalized || x.checkIn).slice(0, 10); i.conf = x.confirmationCode || ''; }
     } catch (e) { i.porque += ' · reserva não consultada'; }
     i.p = prioridade(i.checkout, i.proximo);
-    if (i.prio === 1 || i.late) i.p = 0;                 // prioridade máxima pela aba Regras GOV
-    else if (i.prio === 2 && i.p > 1) i.p = 1;
+    // a urgência vem SEMPRE da data do próximo check-in; a prioridade da aba Regras GOV só ordena dentro do grupo e marca :star:
+    i.destaque = i.prio === 1 || i.late;
     i.novo = !jaAvisados.has(i.id);
   }
   const unicos = porUnidade(itens);
   itens.length = 0; itens.push(...unicos);
-  itens.sort((a, b) => a.p - b.p || (a.checkout + a.un).localeCompare(b.checkout + b.un));
+  itens.sort((a, b) => a.p - b.p || (a.prio || 3) - (b.prio || 3) || (a.checkout + a.un).localeCompare(b.checkout + b.un));
 
   // aba Repasse GOV (sobrescreve; histórico fica no Slack)
   const PR = ['URGENTE', 'Check-in amanhã', 'Check-in adiante', 'Sem reserva'];
