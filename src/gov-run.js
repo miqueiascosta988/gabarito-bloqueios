@@ -100,7 +100,7 @@ try {
   while (tabela.length < larg) tabela.push([]);
   await sh.escrever(P, [{ range: `'${ABA}'!A1`, values: tabela.map(r => { const x = r.slice(); while (x.length < W) x.push(''); return x; }) }]);
 
-  const url = `https://docs.google.com/spreadsheets/d/${P}/edit`;
+  const url = `https://docs.google.com/spreadsheets/d/${(process.env.POR_TIPO_PLANILHA_ID || '').trim() || '1D2NTisJXnlwv7ywgcXPu8kKEnbqwPLVc9jttEuqsF88'}/edit#gid=${(process.env.GID_LIMPEZA || '').trim() || '1898613828'}`;
   const texto = montaMensagem({ itens, grupo: GRUPO, hoje, turno, urlPlanilha: url });
   log(`${cands.length} liberando · ${itens.length} unidades pedem repasse · ${duvidas.length} pela IA (${duvidas.filter(d => d.ia).length} respondidos) · ${naoLidos.length} listings não lidos · webhook GOV ${WEBHOOK ? 'ok' : 'NÃO configurado'}`);
   if (!texto) log('Nada para avisar.');

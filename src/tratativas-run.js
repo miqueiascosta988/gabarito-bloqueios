@@ -24,6 +24,15 @@ const SIMULAR = /^(sim|true|1)$/i.test(env('SLACK_SIMULAR', ''));
 const P = CFG.planilha, ABA = 'Tratativas';
 const sh = await criaSheets(), hoje = hojeSP(), agora = agoraSP(), log = console.log;
 
+// Todo aviso aponta para a aba do time na Bloqueios_por_tipo_360Suites
+const POR_TIPO_ID = env('POR_TIPO_PLANILHA_ID', '1D2NTisJXnlwv7ywgcXPu8kKEnbqwPLVc9jttEuqsF88');
+let GIDS = null;
+async function link(aba) {
+  if (!GIDS) { const m = await sh.api.spreadsheets.get({ spreadsheetId: POR_TIPO_ID, fields: 'sheets.properties(sheetId,title)' }); GIDS = Object.fromEntries(m.data.sheets.map(x => [x.properties.title, x.properties.sheetId])); }
+  const u = `https://docs.google.com/spreadsheets/d/${POR_TIPO_ID}/edit`;
+  return `\n:bar_chart: Detalhes na planilha *<${u}${aba in GIDS ? '#gid=' + GIDS[aba] : ''}|Bloqueios_por_tipo_360Suites › ${aba}>*`;
+}
+
 async function envia(canal, texto) {
   if (SIMULAR) { log(`--- SIMULAÇÃO (${canal}), mensagem não enviada ---\n` + texto); return 'Simulado'; }
   let falhaBot = '';
@@ -92,7 +101,7 @@ try {
   const novo = atual.some(k => !antes.has(k));
   const texto = mensagem({ reservas, inativar, customer: CUSTOMER, otas: OTAS, pessoas: PESSOAS });
   let res = 'Sem novidade';
-  if (novo && texto) res = await envia(CANAL, texto);
+  if (novo && texto) res = await envia(CANAL, texto + await link('Distrato'));
   await sh.escrever(P, [{ range: `'${ABA}'!A1:B3`, values: [['Distrato – último resultado', `${agora} · ${res} · ${reservas.length} com reserva · ${inativar.length} para inativar`],
     ['Estado (não editar)', SIMULAR ? ((est[0] || [])[0] || '[]') : JSON.stringify(atual)], ['Mensagem', texto || '(nada a avisar)']] }]);
   log('Distrato: ' + res);
@@ -105,7 +114,7 @@ try {
   const segunda = new Date(hoje + 'T12:00:00Z').getUTCDay() === 1;
   const textoM = msgMnt({ novos: novosM, todos, grupo: GRUPO_MNT });
   let resM = 'Sem novidade';
-  if (novosM.length || segunda || !antesM.size) resM = await envia(CANAL_MNT, textoM);
+  if (novosM.length || segunda || !antesM.size) resM = await envia(CANAL_MNT, textoM + await link('Manutenção'));
   await sh.escrever(P, [{ range: `'${ABA}'!A5:B7`, values: [['Manutenção – último resultado', `${agora} · ${resM} · ${todos.length} ativos · ${novosM.length} novos · ${todos.filter(b => b.estourado).length} fora do SLA`],
     ['Estado manutenção (não editar)', SIMULAR ? ((estM[0] || [])[0] || '[]') : JSON.stringify(todos.map(b => b.id))], ['Mensagem manutenção', textoM]] }]);
   log('Manutenção: ' + resM);
@@ -130,25 +139,25 @@ try {
   const chR = chavesReservas(bloq, dupl), antesR = new Set(JSON.parse((estR[0] || [])[0] || '[]'));
   const textoR = msgRes({ bloq, dupl, customer: CUSTOMER, pessoas: PESSOAS, hoje });
   let resR = 'Sem novidade';
-  if (textoR && chR.some(k => !antesR.has(k))) resR = await envia(CANAL_RES, textoR);
+  if (textoR && chR.some(k => !antesR.has(k))) resR = await envia(CANAL_RES, textoR + await link('Reservas'));
   await sh.escrever(P, [{ range: `'${ABA}'!A9:B11`, values: [['Reservas – último resultado', `${agora} · ${resR} · ${todasR.length} reservas lidas (${JANELA_RES} dias) · ${dupl.length} overbooking · ${bloq.length} bloqueios sobre reserva`],
     ['Estado reservas (não editar)', SIMULAR ? ((estR[0] || [])[0] || '[]') : JSON.stringify(chR)], ['Mensagem reservas', textoR || '(nada a avisar)']] }]);
   log('Reservas: ' + resR);
 
   // ---------- Sem classificação: mensagem privada para quem criou (só bloqueios ainda não perguntados)
-  const POR_TIPO = env('POR_TIPO_PLANILHA_ID', '1D2NTisJXnlwv7ywgcXPu8kKEnbqwPLVc9jttEuqsF88');
+  const POR_TIPO = POR_TIPO_ID;
   const [abaSC] = await sh.ler(POR_TIPO, ["'Sem classificação'!A5:Q"]);
   const pend = pendencias(abaSC, env('DM_EXCLUIR', 'vitor@360suites.com.br').split(',')), antesS = new Set(JSON.parse((estS[0] || [])[0] || '[]'));
   const novosS = pend.filter(b => !antesS.has(b.id)), porPessoa = new Map(), sistema = [];
   for (const b of novosS) { if (b.humano) { if (!porPessoa.has(b.por)) porPessoa.set(b.por, []); porPessoa.get(b.por).push(b); } else sistema.push(b); }
   const tok = env('SLACK_BOT_TOKEN', ''), enviados = new Set(), log2 = [];
   for (const [email, itens] of porPessoa) {
-    const t = mensagemPessoa(itens);
+    const t = mensagemPessoa(itens) + await link('Sem classificação');
     if (SIMULAR || !tok) { log2.push(`[${SIMULAR ? 'simulado' : 'sem SLACK_BOT_TOKEN'}] DM ${email}: ${itens.length}`); if (SIMULAR) log(`--- DM ${email} ---\n` + t); continue; }
     try { await dmPorEmail(tok, email, t); itens.forEach(b => enviados.add(b.id)); log2.push(`DM ${email}: ${itens.length}`); }
     catch (e) { log2.push(`falhou ${email}: ${e.slack || e.message}`); sistema.push(...itens); }  // não achou a pessoa: vai para o canal
   }
-  if (sistema.length) { const t = mensagemCanal(sistema); const r = await envia(CANAL_SC, t); if (/Avisado/.test(r)) sistema.forEach(b => enviados.add(b.id)); log2.push(`canal: ${sistema.length} (${r})`); }
+  if (sistema.length) { const t = mensagemCanal(sistema) + await link('Sem classificação'); const r = await envia(CANAL_SC, t); if (/Avisado/.test(r)) sistema.forEach(b => enviados.add(b.id)); log2.push(`canal: ${sistema.length} (${r})`); }
   await sh.escrever(P, [{ range: `'${ABA}'!A13:B15`, values: [['Sem classificação – último resultado', `${agora} · ${pend.length} pendentes · ${novosS.length} novos · ${log2.join(' · ') || 'nada a enviar'}`],
     ['Estado sem classificação (não editar)', JSON.stringify([...antesS, ...enviados].filter(id => pend.some(b => b.id === id)))], ['Pessoas avisadas', [...porPessoa.keys()].join(', ')]] }]);
   log('Sem classificação: ' + (log2.join(' · ') || 'nada a enviar'));

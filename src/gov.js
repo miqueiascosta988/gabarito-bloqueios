@@ -76,6 +76,6 @@ export function montaMensagem({ itens, grupo, hoje, turno, urlPlanilha }) {
   if (dia.length) out.push('', ':large_orange_circle: *Check-in no dia seguinte*', ...ord(dia).map(linha));
   // check-in mais adiante ou sem reserva: só os nomes (detalhe fica na planilha) para a mensagem não ficar longa
   if (resto.length) out.push('', `:white_circle: *Sem pressa (check-in mais adiante ou sem reserva) — ${resto.length}:* ` + ord(resto).map(i => i.un + (i.retirado ? ' :leftwards_arrow_with_hook:' : '')).join(', '));
-  out.push('', `:leftwards_arrow_with_hook: bloqueio retirado antes do previsto · :robot_face: classificado pela IA · :grey_question: conferir · :new: novo desde o último aviso · <${urlPlanilha}|Repasse GOV na planilha>`);
+  out.push('', `:leftwards_arrow_with_hook: bloqueio retirado antes do previsto · :robot_face: classificado pela IA · :grey_question: conferir · :new: novo desde o último aviso · <${urlPlanilha}|Bloqueios_por_tipo_360Suites › Limpeza>`);
   return out.join('\n');
 }
