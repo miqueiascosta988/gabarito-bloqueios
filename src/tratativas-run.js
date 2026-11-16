@@ -16,6 +16,8 @@ const CANAL = env('CANAL_DISTRATO', 'C0CGF34M2AE');           // #bloqueios-dist
 const CUSTOMER = env('GRUPO_CUSTOMER', 'S09KAJK51NZ');        // @team-customer
 const OTAS = env('GRUPO_OTAS', 'S09E3LDLSSC');                // @team-otas
 const CANAL_MNT = env('CANAL_MANUTENCAO', 'C0CG9VC6CHK'), GRUPO_MNT = env('GRUPO_MANUTENCAO', 'S0B1XJWRQQ4');
+// #bloqueios-reservas: @team-customer, @team_madrugada, @team_manha, @team_tarde (mesmos grupos da linha Reservas da aba Slack)
+const GRUPOS_RES = env('GRUPOS_RESERVAS', 'S09KAJK51NZ,S0AEE8U4W1Y,S0AF8HQ565N,S0AE7RXRU9H').split(',').map(x => x.trim());
 const CANAL_RES = env('CANAL_RESERVAS', 'C0CGD9VG1PG'), JANELA_RES = Number(env('JANELA_RESERVAS', '90'));
 const CANAL_SC = env('CANAL_SEM_CLASSIFICACAO', 'C0CG92BJVQT');
 const PESSOAS = env('PESSOAS_CUSTOMER', 'U0930HJEBPC,U06RCDACJ07').split(',');  // Jeniffer, Stella
@@ -137,7 +139,7 @@ try {
       mot: r[I['Motivo atual (EN)']], nota: String(r[I['Nota (Guesty)']] || '').replace(/\s+/g, ' ').slice(0, 50), por: String(r[I['Criado por']] || '').split('@')[0] }));
   const bloq = bloqueioSobreReserva(blocos, todasR), dupl = reservasSobrepostas(todasR);
   const chR = chavesReservas(bloq, dupl), antesR = new Set(JSON.parse((estR[0] || [])[0] || '[]'));
-  const textoR = msgRes({ bloq, dupl, customer: CUSTOMER, pessoas: PESSOAS, hoje });
+  const textoR = msgRes({ bloq, dupl, customer: GRUPOS_RES, pessoas: [], hoje });
   let resR = 'Sem novidade';
   if (textoR && chR.some(k => !antesR.has(k))) resR = await envia(CANAL_RES, textoR + await link('Reservas'));
   await sh.escrever(P, [{ range: `'${ABA}'!A9:B11`, values: [['Reservas – último resultado', `${agora} · ${resR} · ${todasR.length} reservas lidas (${JANELA_RES} dias) · ${dupl.length} overbooking · ${bloq.length} bloqueios sobre reserva`],

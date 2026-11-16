@@ -29,14 +29,14 @@ export function reservasSobrepostas(reservas) {
 
 const res = r => `${r.cod} (${br(r.in)}–${br(r.out)}, ${r.canal})`;
 export function mensagem({ bloq, dupl, customer, pessoas, hoje }) {
-  const p = [];
+  const p = [], quem = [...[].concat(customer).filter(Boolean).map(g => `<!subteam^${g}>`), ...pessoas.map(x => `<@${x}>`)].join(' ');
   const urg = x => (x < addDias(hoje, 3) ? ':red_circle: ' : '');
   if (dupl.length) {
-    p.push(`:rotating_light: <!subteam^${customer}> ${pessoas.map(x => `<@${x}>`).join(' ')} — *overbooking: duas reservas na mesma unidade*. Atenção, realocar uma delas:`);
+    p.push(`:rotating_light: ${quem} — *overbooking: duas reservas na mesma unidade*. Atenção, realocar uma delas:`);
     for (const d of dupl) p.push(`• ${urg(d.b.in)}*${d.un}*: ${res(d.a)} × ${res(d.b)}`);
   }
   if (bloq.length) {
-    p.push(`${dupl.length ? '\n' : ''}:warning: <!subteam^${customer}> ${pessoas.map(x => `<@${x}>`).join(' ')} — *bloqueio manual em cima de reserva confirmada*. Confirmar com quem bloqueou e realocar o hóspede ou ajustar o bloqueio:`);
+    p.push(`${dupl.length ? '\n' : ''}:warning: ${quem} — *bloqueio manual em cima de reserva confirmada*. Confirmar com quem bloqueou e realocar o hóspede ou ajustar o bloqueio:`);
     for (const b of bloq) p.push(`• ${urg(b.res[0].in)}*${b.un}* · bloqueio ${br(b.ini)}–${br(b.fim)} "${b.nota || 'sem nota'}" (${b.por || '?'}) × ${b.res.map(res).join(' · ')}`);
   }
   if (p.length) p.push(':red_circle: = check-in em até 3 dias');
