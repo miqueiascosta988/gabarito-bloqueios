@@ -7,26 +7,26 @@ const PROBLEMA = [
   [/^Sem regra/, 'nota que não se encaixa em nenhum motivo'],
   [/^Divergente|^Revisar – motivo/, 'motivo diferente do que a nota indica'],
 ];
-export function pendencias(linhas, I, hoje) {
-  const out = [];
+// Fonte: a aba "Sem classificação" da Bloqueios_por_tipo (A Block ID · B Unidade · D Início · E Última noite · G Nota · H Criado por · K Status).
+// excluir: e-mails que nunca recebem mensagem privada (vão para o canal).
+export function pendencias(linhas, excluir = []) {
+  const ex = new Set(excluir.map(e => e.trim().toLowerCase()).filter(Boolean)), out = [];
   for (const r of linhas) {
-    if (!r[I['Block ID']] || r[I['Listing ativo']] !== 'Sim' || !(String(r[I['Última noite']] || '') >= hoje)) continue;
-    const st = String(r[I['Status']] || ''), nota = String(r[I['Nota (Guesty)']] || ''), mot = r[I['Motivo atual (EN)']] || '';
-    let p = (PROBLEMA.find(([re]) => re.test(st)) || [])[1];
-    if (!p && !mot) p = 'bloqueio sem motivo';
-    if (!p) continue;
-    const por = String(r[I['Criado por']] || '').trim().toLowerCase();
-    out.push({ id: r[I['Block ID']], un: r[I['Unidade']], ini: r[I['Início']], fim: r[I['Última noite']], nota: nota.replace(/\s+/g, ' ').slice(0, 60), mot, problema: p,
-      por, humano: /@360suites\.com\.br$/.test(por) });
+    if (!/^[0-9a-f]{24}$/i.test(String(r[0] || ''))) continue;   // pula títulos de seção
+    const st = String(r[10] || ''), nota = String(r[6] || '');
+    const problema = (PROBLEMA.find(([re]) => re.test(st)) || [])[1] || (nota.trim() ? 'nota sem palavra-chave de nenhum motivo' : 'bloqueio sem nota');
+    const por = String(r[7] || '').trim().toLowerCase();
+    out.push({ id: r[0], un: r[1], ini: String(r[3] || ''), fim: String(r[4] || ''), nota: nota.replace(/\s+/g, ' ').slice(0, 60), mot: '', problema, por,
+      humano: /@360suites\.com\.br$/.test(por) && !ex.has(por) });
   }
   return out;
 }
 export function mensagemPessoa(itens) {
   return [`Oi! :wave: Sou o robô de bloqueios da 360. Encontrei ${itens.length > 1 ? `${itens.length} bloqueios criados por você na Guesty que precisam` : 'um bloqueio criado por você na Guesty que precisa'} de ajuste — pode me dizer o que houve e corrigir a nota/motivo?`,
-    ...itens.map(b => `• *${b.un}* · ${br(b.ini)}–${br(b.fim)} · nota: "${b.nota || '—'}" · motivo: ${b.mot || '—'} → _${b.problema}_`),
+    ...itens.map(b => `• *${b.un}* · ${br(b.ini)}–${br(b.fim)} · nota: "${b.nota || '—'}" → _${b.problema}_`),
     'Motivos válidos: Saída (distrato), Integração (implantação), Problemas de manutenção, Fora de serviço, Limpeza, Bloqueio do proprietário, Não vender, Outro (hóspede/reserva). Obrigado!'].join('\n');
 }
 export function mensagemCanal(itens) {
-  return [`:mag: *Bloqueios para triagem sem criador identificado* (integração/sistema) — ${itens.length}:`,
-    ...itens.map(b => `• *${b.un}* · ${br(b.ini)}–${br(b.fim)} · "${b.nota || '—'}" · ${b.mot || 'sem motivo'} → _${b.problema}_ (${b.por || '?'})`)].join('\n');
+  return [`:mag: *Bloqueios sem classificação para triagem* (criados por sistema ou sem mensagem privada) — ${itens.length}:`,
+    ...itens.map(b => `• *${b.un}* · ${br(b.ini)}–${br(b.fim)} · "${b.nota || '—'}" → _${b.problema}_ (${b.por || '?'})`)].join('\n');
 }

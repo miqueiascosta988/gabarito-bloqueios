@@ -132,7 +132,9 @@ try {
   log('Reservas: ' + resR);
 
   // ---------- Sem classificação: mensagem privada para quem criou (só bloqueios ainda não perguntados)
-  const pend = pendencias(base.slice(1), I, hoje), antesS = new Set(JSON.parse((estS[0] || [])[0] || '[]'));
+  const POR_TIPO = env('POR_TIPO_PLANILHA_ID', '1D2NTisJXnlwv7ywgcXPu8kKEnbqwPLVc9jttEuqsF88');
+  const [abaSC] = await sh.ler(POR_TIPO, ["'Sem classificação'!A5:Q"]);
+  const pend = pendencias(abaSC, env('DM_EXCLUIR', 'vitor@360suites.com.br').split(',')), antesS = new Set(JSON.parse((estS[0] || [])[0] || '[]'));
   const novosS = pend.filter(b => !antesS.has(b.id)), porPessoa = new Map(), sistema = [];
   for (const b of novosS) { if (b.humano) { if (!porPessoa.has(b.por)) porPessoa.set(b.por, []); porPessoa.get(b.por).push(b); } else sistema.push(b); }
   const tok = env('SLACK_BOT_TOKEN', ''), enviados = new Set(), log2 = [];
