@@ -26,10 +26,14 @@ const sh = await criaSheets(), hoje = hojeSP(), agora = agoraSP(), log = console
 
 async function envia(canal, texto) {
   if (SIMULAR) { log(`--- SIMULAÇÃO (${canal}), mensagem não enviada ---\n` + texto); return 'Simulado'; }
-  if (env('SLACK_BOT_TOKEN', '')) { await postaSlack(env('SLACK_BOT_TOKEN', ''), canal, texto); return '✅ Avisado'; }
+  let falhaBot = '';
+  if (env('SLACK_BOT_TOKEN', '')) {
+    try { await postaSlack(env('SLACK_BOT_TOKEN', ''), canal, texto); return '✅ Avisado'; }
+    catch (e) { falhaBot = e.message; log(`bot do Slack falhou (${e.message}); tentando pelo Make`); if (!env('MAKE_WEBHOOK_SLACK', '')) throw e; }
+  }
   if (env('MAKE_WEBHOOK_SLACK', '')) {
     const r = await fetch(env('MAKE_WEBHOOK_SLACK', ''), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ canal, texto }), signal: AbortSignal.timeout(30000) });
-    if (!r.ok) throw new Error(`Webhook do Make respondeu HTTP ${r.status}`); return '✅ Avisado (via Make)';
+    if (!r.ok) throw new Error(`Webhook do Make respondeu HTTP ${r.status}`); return '✅ Avisado (via Make' + (falhaBot ? `; bot: ${falhaBot}` : '') + ')';
   }
   throw new Error('Configure o secret SLACK_BOT_TOKEN ou MAKE_WEBHOOK_SLACK');
 }
