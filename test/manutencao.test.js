@@ -24,6 +24,11 @@ test('mensagem pede prazo dos novos e lista os antigos', () => {
   const L = [['a','HT910','Sim','2026-11-16','2026-11-18','pintura','Maintenance','OK'], ['b','HT1501','Sim','2026-08-19','2027-12-30','REFORMA','Maintenance','OK']];
   const todos = analisa(L, I, '2026-11-16');
   const t = mensagem({ novos: todos.filter(b => b.un === 'HT910'), todos, grupo: 'SG' });
-  assert.match(t, /<!subteam\^SG>/); assert.match(t, /prazo de conclusão/); assert.match(t, /SLA sugerido \(Pintura\): \*5 dias\*/);
+  assert.match(t, /<!subteam\^SG>/); assert.match(t, /prazo de conclusão/); assert.match(t, /\*Pintura\* · SLA sugerido \*5 dias\*/); assert.match(t, /HT910 \(16\/11\/26 · 3 noites\)/);
   assert.match(t, /HT1501\* · REFORMA · ativo há \*89 dias\*/);
+});
+test('continuação de bloqueio quebrado não entra como novo', () => {
+  const L = [['a','HT1007','Sim','2026-11-15','2026-12-30','Manutenção [continuação do bloqueio de 13/11]','Maintenance','OK']];
+  const todos = analisa(L, I, '2026-11-16');
+  assert.doesNotMatch(mensagem({ novos: todos, todos, grupo: 'SG' }), /Novos/);
 });

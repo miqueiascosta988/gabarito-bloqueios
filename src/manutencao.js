@@ -35,7 +35,7 @@ export function analisa(linhas, I, hoje) {
     const t = tipoDe(nota), idade = Math.max(0, dias(ini, hoje)), dur = dias(ini, fim) + 1;
     const semPrazo = dur > 60;
     out.push({ id: r[I['Block ID']], un: r[I['Unidade']], ini, fim, nota: nota.replace(/\s+/g, ' ').slice(0, 60), tipo: t.tipo, sla: t.sla, dica: t.dica,
-      idade, dur, semPrazo, estourado: ini <= hoje && idade > t.sla, longo: dur > t.sla * 2, futuro: ini > hoje });
+      idade, dur, semPrazo, continuacao: /\[continua[cç][aã]o do bloqueio/i.test(nota), estourado: ini <= hoje && idade > t.sla, longo: dur > t.sla * 2, futuro: ini > hoje });
   }
   return out.sort((a, b) => b.idade - a.idade);
 }
@@ -43,9 +43,15 @@ export function analisa(linhas, I, hoje) {
 const br = d => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(2, 4)}`;
 export function mensagem({ novos, todos, grupo, max = 10 }) {
   const p = [`:wrench: <!subteam^${grupo}> — *tratativa de bloqueios de manutenção* (${todos.length} ativos)`];
-  if (novos.length) {
-    p.push(`\n*:new: Novos — por favor, respondam aqui na thread com o prazo de conclusão:*`);
-    for (const b of novos) p.push(`• *${b.un}* · ${b.nota || '(sem nota)'} · ${br(b.ini)}–${br(b.fim)} (${b.dur} noite${b.dur > 1 ? 's' : ''})\n   SLA sugerido (${b.tipo}): *${b.sla} dia${b.sla > 1 ? 's' : ''}*${b.longo ? ` — bloqueio está ${b.dur} noites, acima do SLA: dá para encurtar?` : ''}\n   :bulb: ${b.dica}`);
+  // novos agrupados por tipo: um SLA e uma dica por tipo, unidades em uma linha
+  const nv = novos.filter(b => !b.continuacao);
+  if (nv.length) {
+    p.push(`\n*:new: Novos (${nv.length}) — respondam na thread com o prazo de conclusão de cada unidade:*`);
+    const grupos = new Map(); for (const b of nv) { if (!grupos.has(b.tipo)) grupos.set(b.tipo, []); grupos.get(b.tipo).push(b); }
+    for (const [tipo, bs] of grupos) {
+      const t = bs[0];
+      p.push(`*${tipo}* · SLA sugerido *${t.sla} dia${t.sla > 1 ? 's' : ''}*\n` + bs.map(b => `   • ${b.un} (${br(b.ini)}${b.dur > 1 ? ` · ${b.dur} noites` : ''})${b.longo ? ' :arrow_down: dá para encurtar?' : ''}${tipo === 'Manutenção geral' ? ` — ${b.nota}` : ''}`).join('\n') + `\n   :bulb: ${t.dica}`);
+    }
   }
   const atras = todos.filter(b => b.estourado || b.semPrazo).slice(0, max);
   if (atras.length) {

@@ -93,7 +93,7 @@ try {
   const todos = analisa(base.slice(1), I, hoje);
   const antesM = new Set(JSON.parse((estM[0] || [])[0] || '[]'));
   // 1ª execução (sem estado): considera novos os que começaram nos últimos 2 dias
-  const novosM = antesM.size ? todos.filter(b => !antesM.has(b.id)) : todos.filter(b => b.ini >= addDia(hoje, -2));
+  const novosM = antesM.size ? todos.filter(b => !antesM.has(b.id)) : todos.filter(b => b.ini >= addDia(hoje, -2) && b.ini <= addDia(hoje, 7));
   const segunda = new Date(hoje + 'T12:00:00Z').getUTCDay() === 1;
   const textoM = msgMnt({ novos: novosM, todos, grupo: GRUPO_MNT });
   let resM = 'Sem novidade';
