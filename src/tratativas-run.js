@@ -70,7 +70,7 @@ try {
   const pfToken = env('PIPEFY_TOKEN', String((pf.find(r => r[0] === 'Claude') || [])[1] || '').trim());
   if (!pfToken) throw new Error('Token do Pipefy não encontrado (secret PIPEFY_TOKEN ou aba Pipefy, linha "Claude")');
 
-  const [base, est, estM, estR, estS] = await sh.ler(P, ['Bloqueios!A1:V', `'${ABA}'!B2`, `'${ABA}'!B6`, `'${ABA}'!B10`, `'${ABA}'!B14`]);
+  const [base, est, estM, estR, estS, ultLemb] = await sh.ler(P, ['Bloqueios!A1:V', `'${ABA}'!B2`, `'${ABA}'!B6`, `'${ABA}'!B10`, `'${ABA}'!B14`, `'${ABA}'!B16`]);
   const I = Object.fromEntries(base[0].map((h, i) => [h, i]));
   const off = offboardedAtivos(base.slice(1), I, hoje);
   log(`${off.size} unidades ativas com bloqueio Saída (Offboarded)`);
@@ -148,7 +148,9 @@ try {
   const POR_TIPO = POR_TIPO_ID;
   const [abaSC] = await sh.ler(POR_TIPO, ["'Sem classificação'!A5:Q"]);
   const pend = pendencias(abaSC, env('DM_EXCLUIR', 'vitor@360suites.com.br').split(',')), antesS = new Set(JSON.parse((estS[0] || [])[0] || '[]'));
-  const segundaS = new Date(hoje + 'T12:00:00Z').getUTCDay() === 1;
+  // lembrete: segunda-feira e no máximo 1 por semana (B16 guarda a data do último envio de mensagens privadas)
+  const ultimoEnvio = String((ultLemb[0] || [])[0] || '');
+  const segundaS = new Date(hoje + 'T12:00:00Z').getUTCDay() === 1 && !(ultimoEnvio > addDia(hoje, -6));
   // novos sempre; às segundas, lembrete para quem ainda tem pendência já perguntada
   const novosS = pend.filter(b => !antesS.has(b.id) || (segundaS && b.humano)), porPessoa = new Map(), sistema = [];
   for (const b of novosS) { if (antesS.has(b.id) && !b.humano) continue; if (b.humano) { if (!porPessoa.has(b.por)) porPessoa.set(b.por, []); porPessoa.get(b.por).push(b); } else sistema.push(b); }
@@ -161,7 +163,8 @@ try {
   }
   if (sistema.length) { const t = mensagemCanal(sistema) + await link('Sem classificação'); const r = await envia(CANAL_SC, t); if (/Avisado/.test(r)) sistema.forEach(b => enviados.add(b.id)); log2.push(`canal: ${sistema.length} (${r})`); }
   await sh.escrever(P, [{ range: `'${ABA}'!A13:B15`, values: [['Sem classificação – último resultado', `${agora} · ${pend.length} pendentes · ${novosS.length} novos · ${log2.join(' · ') || 'nada a enviar'}`],
-    ['Estado sem classificação (não editar)', JSON.stringify([...antesS, ...enviados].filter(id => pend.some(b => b.id === id)))], ['Pessoas avisadas', [...porPessoa.keys()].join(', ')]] }]);
+    ['Estado sem classificação (não editar)', JSON.stringify([...antesS, ...enviados].filter(id => pend.some(b => b.id === id)))], ['Pessoas avisadas', [...porPessoa.keys()].join(', ')]] },
+    ...(!SIMULAR && porPessoa.size ? [{ range: `'${ABA}'!A16:B16`, values: [['Último envio de mensagens privadas', hoje]] }] : [])]);
   log('Sem classificação: ' + (log2.join(' · ') || 'nada a enviar'));
 } catch (e) {
   await sh.escrever(P, [{ range: `'${ABA}'!A1:B1`, values: [['Distrato – último resultado', `❌ Falhou em ${agora}: ${e.message}`]] }]).catch(() => {});

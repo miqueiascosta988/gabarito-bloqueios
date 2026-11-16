@@ -104,6 +104,7 @@ try {
   const texto = montaMensagem({ itens, grupo: GRUPO, hoje, turno, urlPlanilha: url });
   log(`${cands.length} liberando · ${itens.length} unidades pedem repasse · ${duvidas.length} pela IA (${duvidas.filter(d => d.ia).length} respondidos) · ${naoLidos.length} listings não lidos · webhook GOV ${WEBHOOK ? 'ok' : 'NÃO configurado'}`);
   if (!texto) log('Nada para avisar.');
+  else if (/^(sim|true|1)$/i.test(process.env.SLACK_SIMULAR || '')) log('--- SIMULAÇÃO, mensagem não enviada ---\n' + texto);
   else if (!WEBHOOK) log('[sem MAKE_WEBHOOK_GOV] mensagem:\n' + texto);
   else {
     const r = await fetch(WEBHOOK, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ canal: CANAL, texto }), signal: AbortSignal.timeout(30000) });

@@ -6,7 +6,7 @@ on:
       etapa:
         description: 'O que rodar'
         type: choice
-        options: ['gabarito', 'vf', 'gabarito + vf', 'gov', 'slack', 'slack (simular)', 'tratativas', 'tratativas (simular)']
+        options: ['gabarito', 'vf', 'gabarito + vf', 'gov', 'gov (simular)', 'slack', 'slack (simular)', 'tratativas', 'tratativas (simular)']
         default: 'gabarito'
       modo:
         description: 'Forçar modo (vazio = usa Painel!B3)'
@@ -33,7 +33,7 @@ jobs:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       IA_MODELO: ${{ vars.IA_MODELO }}
       SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
-      SLACK_SIMULAR: ${{ (inputs.etapa == 'slack (simular)' || inputs.etapa == 'tratativas (simular)') && 'sim' || '' }}
+      SLACK_SIMULAR: ${{ (inputs.etapa == 'slack (simular)' || inputs.etapa == 'tratativas (simular)' || inputs.etapa == 'gov (simular)') && 'sim' || '' }}
       MAKE_WEBHOOK_SLACK: ${{ secrets.MAKE_WEBHOOK_SLACK }}
       PIPEFY_TOKEN: ${{ secrets.PIPEFY_TOKEN }}
       DIAG_UNIDADES: ${{ vars.DIAG_UNIDADES }}
@@ -54,7 +54,7 @@ jobs:
         if: env.ETAPA == 'vf' || env.ETAPA == 'gabarito + vf'
         run: node src/vf-run.js
       - name: Repasse GOV
-        if: env.ETAPA == 'gov'
+        if: startsWith(env.ETAPA, 'gov')
         run: node src/gov-run.js
       - name: Avisos no Slack
         if: startsWith(env.ETAPA, 'slack')
