@@ -8,7 +8,9 @@ export function bloqueioSobreReserva(blocos, reservas) {
   const out = [];
   for (const b of blocos) {
     if (b.mot === 'Offboarded') continue;
-    const rs = (porL.get(b.lid) || []).filter(r => r.in <= b.fim && r.out > b.ini);
+    // bloqueio-espelho de contrato de aluguel (nota "Aluguel - …") sobre a própria reserva de aluguel não é conflito
+    const espelho = r => /^aluguel\b/i.test(String(b.nota || '').trim()) && /aluguel|manual|mensalista/i.test(r.canal);
+    const rs = (porL.get(b.lid) || []).filter(r => r.in <= b.fim && r.out > b.ini && !espelho(r));
     if (rs.length) out.push({ ...b, res: rs });
   }
   return out.sort((a, b) => (a.res[0].in).localeCompare(b.res[0].in));

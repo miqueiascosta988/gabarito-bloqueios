@@ -67,3 +67,17 @@ test('bloqueio quebrado ao meio herda nota e criador do anterior encostado', asy
   assert.match(b[0].nota, /^Limpeza pesada \[continuação do bloqueio de 01\/11\]/);
   assert.equal(b[0].por, 'vanessa'); assert.equal(b[0].notaOrig, ''); assert.equal(b[0].herdado, 'old');
 });
+
+test('Regras GOV: aba vence regra fixa; late check-out vai no topo à tarde', async () => {
+  const { lerRegrasGov, regraDaAba, ehLate, montaMensagem } = await import('../src/gov.js');
+  const R = lerRegrasGov([['fechadura', 'Não', '—', '', '', 'Sim'], ['pintura', 'Sim', '2 - Alta'], ['late check', 'Sim', '1 - Máxima'], ['ar condicionado', 'Não', '', '', '', 'Não']]);
+  assert.equal(R.length, 3);
+  assert.deepEqual(regraDaAba(R, 'Manutenção - troca da fechadura').repasse, false);
+  assert.equal(regraDaAba(R, 'Pintura sala').prio, 2);
+  assert.equal(regraDaAba(R, 'ar condicionado'), null);
+  assert.equal(ehLate('14h LATE CHECK OUT free'), true);
+  const itens = [{ un: 'A1', checkout: '2026-11-16', p: 2, nota: 'pintura' }, { un: 'HT910', checkout: '2026-11-16', p: 0, late: true, nota: '14h late check out' }];
+  const t = montaMensagem({ itens, grupo: 'G', hoje: '2026-11-16', turno: 'tarde', urlPlanilha: 'u' });
+  assert.ok(t.indexOf('LATE CHECK-OUT') < t.indexOf('A1')); assert.match(t, /HT910/);
+  assert.doesNotMatch(montaMensagem({ itens, grupo: 'G', hoje: '2026-11-16', turno: 'manhã', urlPlanilha: 'u' }), /LATE CHECK-OUT/);
+});

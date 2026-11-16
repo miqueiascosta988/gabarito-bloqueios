@@ -4,7 +4,7 @@ import { CFG, hojeSP, agoraSP, addDia } from './config.js';
 import { criaSheets } from './sheets.js';
 import { criaGuesty, listaListings, lerBloqueios, herdaDivididos } from './guesty.js';
 import { I } from './gabarito.js';
-import { decideRegra, prioridade, montaMensagem, porUnidade, foraDoGov } from './gov.js';
+import { lerRegrasGov, regraDaAba, ehLate, decideRegra, prioridade, montaMensagem, porUnidade, foraDoGov } from './gov.js';
 import { classificaIA } from './ia.js';
 
 const log = console.log;
@@ -58,7 +58,13 @@ try {
 
   // regra → IA só nas dúvidas
   const duvidas = [];
-  for (const c of cands) { const d = decideRegra(c.categoria, c.nota); if (d) Object.assign(c, d); else duvidas.push(c); }
+  const [rg] = await sh.ler(P, ["'Regras GOV'!A2:F"]).catch(() => [[]]);
+  const regras = lerRegrasGov(rg);
+  for (const c of cands) {
+    c.late = ehLate(c.nota);
+    const d = regraDaAba(regras, c.nota) || decideRegra(c.categoria, c.nota);
+    if (d) Object.assign(c, d); else duvidas.push(c);
+  }
   const ia = await classificaIA(duvidas, log);
   for (const c of duvidas) {
     const r = ia[c.id];
@@ -77,6 +83,8 @@ try {
       if (x) { i.proximo = String(x.checkInDateLocalized || x.checkIn).slice(0, 10); i.conf = x.confirmationCode || ''; }
     } catch (e) { i.porque += ' · reserva não consultada'; }
     i.p = prioridade(i.checkout, i.proximo);
+    if (i.prio === 1 || i.late) i.p = 0;                 // prioridade máxima pela aba Regras GOV
+    else if (i.prio === 2 && i.p > 1) i.p = 1;
     i.novo = !jaAvisados.has(i.id);
   }
   const unicos = porUnidade(itens);

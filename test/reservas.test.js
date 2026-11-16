@@ -20,3 +20,7 @@ test('bloqueio sobre reserva ignora Offboarded e checkout no dia do bloqueio', (
   assert.match(t, /overbooking/); assert.match(t, /:red_circle: \*HT910\*/); assert.match(t, /SE205\* · bloqueio 22\/11\/26–22\/11\/26 "fechadura"/);
   assert.deepEqual(chavesReservas(r, reservasSobrepostas(R)), ['B:x:B2', 'D:A1|A2']);
 });
+test('bloqueio-espelho de aluguel não é conflito', () => {
+  const B = [{ id: 'z', lid: 'L9', un: 'AM203', ini: '2027-01-01', fim: '2027-01-31', mot: 'Other', nota: 'Aluguel - 0 - Quinto Andar' }];
+  assert.equal(bloqueioSobreReserva(B, [{ lid: 'L9', un: 'AM203', cod: 'G', in: '2027-01-01', out: '2027-02-01', canal: 'Aluguel' }]).length, 0);
+});

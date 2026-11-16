@@ -15,6 +15,17 @@ export const SUJA = ['early check', 'early-check', 'checkout antecipado', 'saiu 
   'quebr', 'reparo', 'conserto', 'troca de', 'instalac', 'manutenc', 'dedetiza', 'higieniza', 'sujo', 'suja', 'poeira',
   'gesso', 'drywall', 'piso', 'marcenar', 'eletric', 'ar condicionado', 'morador', 'mensalista', 'hospedagem', 'proprietari'];
 
+// Aba "Regras GOV" (A palavra-chave · B Precisa de repasse? · C Prioridade · D Quando · E Obs · F Ativo). Vence as regras fixas.
+export function lerRegrasGov(linhas) {
+  return (linhas || []).filter(r => r[0] && !/^n(ao|ão)$/i.test(String(r[5] || 'Sim').trim()))
+    .map(r => ({ kw: nrm(r[0]).trim(), repasse: /^sim/i.test(String(r[1] || '').trim()), prio: Number(String(r[2] || '').match(/\d/)?.[0] || 3) }));
+}
+export function regraDaAba(regras, nota) {
+  const n = nrm(nota), r = regras.find(x => x.kw && n.includes(x.kw));
+  return r ? { repasse: r.repasse, prio: r.prio, porque: `Regras GOV: "${r.kw}"` } : null;
+}
+export const ehLate = nota => /late[\s-]*check/.test(nrm(nota));
+
 export function decideRegra(categoria, nota) {
   const n = nrm(nota);
   const k = SUJA.find(p => n.includes(p));
@@ -50,12 +61,17 @@ export function prioridade(checkout, proximo) {
 
 export function montaMensagem({ itens, grupo, hoje, turno, urlPlanilha }) {
   if (!itens.length) return '';
+  itens = itens.slice();
   const nota = i => (i.nota || i.categoria || 'sem nota').replace(/\s*\n+\s*/g, ' / ').slice(0, 80);
   const linha = i => `• *${i.un}* · libera ${dm(i.checkout)}${i.proximo ? ` · próximo check-in ${dm(i.proximo)}${i.conf ? ` (${i.conf})` : ''}` : ''}` +
     ` · _${nota(i)}_${i.retirado ? ' :leftwards_arrow_with_hook:' : ''}${i.ia ? ' :robot_face:' : ''}${i.duvida ? ' :grey_question:' : ''}${i.novo ? ' :new:' : ''}`;
   const ord = xs => xs.slice().sort((a, b) => (a.checkout + a.un).localeCompare(b.checkout + b.un));
+  // à tarde, late check-out vai no topo com prioridade máxima
+  const late = turno === 'tarde' ? itens.filter(i => i.late) : [];
+  itens = itens.filter(i => !late.includes(i));
   const urg = itens.filter(i => i.p === 0), dia = itens.filter(i => i.p === 1), resto = itens.filter(i => i.p >= 2);
-  const out = [`Olá, <!subteam^${grupo}>! :broom: *Repasse/limpeza — unidades saindo de bloqueio* (${turno}, ${dm(hoje)}) · ${itens.length} unidades, ${urg.length} urgentes`];
+  const out = [`Olá, <!subteam^${grupo}>! :broom: *Repasse/limpeza — unidades saindo de bloqueio* (${turno}, ${dm(hoje)}) · ${itens.length + late.length} unidades, ${urg.length + late.length} urgentes`];
+  if (late.length) out.push('', ':alarm_clock: *LATE CHECK-OUT — prioridade máxima: limpeza só depois do horário combinado*', ...ord(late).map(linha));
   if (urg.length) out.push('', ':rotating_light: *URGENTE — próximo hóspede entra no mesmo dia da liberação*', ...ord(urg).map(linha));
   if (dia.length) out.push('', ':large_orange_circle: *Check-in no dia seguinte*', ...ord(dia).map(linha));
   // check-in mais adiante ou sem reserva: só os nomes (detalhe fica na planilha) para a mensagem não ficar longa
