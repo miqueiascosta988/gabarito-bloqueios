@@ -35,3 +35,16 @@ export async function postaSlack(token, canal, texto) {
   const j = await r.json().catch(() => ({}));
   if (!j.ok) throw new Error('Slack: ' + (j.error || 'HTTP ' + r.status));
 }
+
+// Mensagem privada: acha a pessoa pelo e-mail (users:read.email), abre a conversa (im:write) e posta (chat:write).
+export async function dmPorEmail(token, email, texto) {
+  const api = async (m, body, get) => {
+    const r = await fetch('https://slack.com/api/' + m + (get ? '?' + new URLSearchParams(body) : ''), { method: get ? 'GET' : 'POST',
+      headers: { Authorization: 'Bearer ' + token, ...(get ? {} : { 'content-type': 'application/json; charset=utf-8' }) }, body: get ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(20000) });
+    const j = await r.json(); if (!j.ok) { const e = new Error(`Slack ${m}: ${j.error}`); e.slack = j.error; throw e; } return j;
+  };
+  const u = await api('users.lookupByEmail', { email }, true);
+  const c = await api('conversations.open', { users: u.user.id });
+  await api('chat.postMessage', { channel: c.channel.id, text: texto, unfurl_links: false });
+  return u.user.id;
+}

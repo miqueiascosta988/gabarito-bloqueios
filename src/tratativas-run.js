@@ -5,7 +5,8 @@
 import { CFG, hojeSP, agoraSP, addDia } from './config.js';
 import { criaSheets } from './sheets.js';
 import { criaGuesty } from './guesty.js';
-import { postaSlack } from './slack.js';
+import { postaSlack, dmPorEmail } from './slack.js';
+import { pendencias, mensagemPessoa, mensagemCanal } from './semclass.js';
 import { analisa, mensagem as msgMnt } from './manutencao.js';
 import { bloqueioSobreReserva, reservasSobrepostas, mensagem as msgRes, chavesReservas } from './reservas.js';
 import { offboardedAtivos, paraInativar, mensagem, chaves, sobrepoe, curta } from './tratativas.js';
@@ -16,6 +17,7 @@ const CUSTOMER = env('GRUPO_CUSTOMER', 'S09KAJK51NZ');        // @team-customer
 const OTAS = env('GRUPO_OTAS', 'S09E3LDLSSC');                // @team-otas
 const CANAL_MNT = env('CANAL_MANUTENCAO', 'C0CG9VC6CHK'), GRUPO_MNT = env('GRUPO_MANUTENCAO', 'S0B1XJWRQQ4');
 const CANAL_RES = env('CANAL_RESERVAS', 'C0CGD9VG1PG'), JANELA_RES = Number(env('JANELA_RESERVAS', '90'));
+const CANAL_SC = env('CANAL_SEM_CLASSIFICACAO', 'C0CG92BJVQT');
 const PESSOAS = env('PESSOAS_CUSTOMER', 'U0930HJEBPC,U06RCDACJ07').split(',');  // Jeniffer, Stella
 const PIPE = env('PIPE_DISTRATO', '302907056'), FASE = env('FASE_CONCLUIDO', '318332815'), DESDE = env('DISTRATO_DESDE', '2026-09-01');
 const SIMULAR = /^(sim|true|1)$/i.test(env('SLACK_SIMULAR', ''));
@@ -55,7 +57,7 @@ try {
   const pfToken = env('PIPEFY_TOKEN', String((pf.find(r => r[0] === 'Claude') || [])[1] || '').trim());
   if (!pfToken) throw new Error('Token do Pipefy não encontrado (secret PIPEFY_TOKEN ou aba Pipefy, linha "Claude")');
 
-  const [base, est, estM, estR] = await sh.ler(P, ['Bloqueios!A1:V', `'${ABA}'!B2`, `'${ABA}'!B6`, `'${ABA}'!B10`]);
+  const [base, est, estM, estR, estS] = await sh.ler(P, ['Bloqueios!A1:V', `'${ABA}'!B2`, `'${ABA}'!B6`, `'${ABA}'!B10`, `'${ABA}'!B14`]);
   const I = Object.fromEntries(base[0].map((h, i) => [h, i]));
   const off = offboardedAtivos(base.slice(1), I, hoje);
   log(`${off.size} unidades ativas com bloqueio Saída (Offboarded)`);
@@ -128,6 +130,22 @@ try {
   await sh.escrever(P, [{ range: `'${ABA}'!A9:B11`, values: [['Reservas – último resultado', `${agora} · ${resR} · ${todasR.length} reservas lidas (${JANELA_RES} dias) · ${dupl.length} overbooking · ${bloq.length} bloqueios sobre reserva`],
     ['Estado reservas (não editar)', SIMULAR ? ((estR[0] || [])[0] || '[]') : JSON.stringify(chR)], ['Mensagem reservas', textoR || '(nada a avisar)']] }]);
   log('Reservas: ' + resR);
+
+  // ---------- Sem classificação: mensagem privada para quem criou (só bloqueios ainda não perguntados)
+  const pend = pendencias(base.slice(1), I, hoje), antesS = new Set(JSON.parse((estS[0] || [])[0] || '[]'));
+  const novosS = pend.filter(b => !antesS.has(b.id)), porPessoa = new Map(), sistema = [];
+  for (const b of novosS) { if (b.humano) { if (!porPessoa.has(b.por)) porPessoa.set(b.por, []); porPessoa.get(b.por).push(b); } else sistema.push(b); }
+  const tok = env('SLACK_BOT_TOKEN', ''), enviados = new Set(), log2 = [];
+  for (const [email, itens] of porPessoa) {
+    const t = mensagemPessoa(itens);
+    if (SIMULAR || !tok) { log2.push(`[${SIMULAR ? 'simulado' : 'sem SLACK_BOT_TOKEN'}] DM ${email}: ${itens.length}`); if (SIMULAR) log(`--- DM ${email} ---\n` + t); continue; }
+    try { await dmPorEmail(tok, email, t); itens.forEach(b => enviados.add(b.id)); log2.push(`DM ${email}: ${itens.length}`); }
+    catch (e) { log2.push(`falhou ${email}: ${e.slack || e.message}`); sistema.push(...itens); }  // não achou a pessoa: vai para o canal
+  }
+  if (sistema.length) { const t = mensagemCanal(sistema); const r = await envia(CANAL_SC, t); if (/Avisado/.test(r)) sistema.forEach(b => enviados.add(b.id)); log2.push(`canal: ${sistema.length} (${r})`); }
+  await sh.escrever(P, [{ range: `'${ABA}'!A13:B15`, values: [['Sem classificação – último resultado', `${agora} · ${pend.length} pendentes · ${novosS.length} novos · ${log2.join(' · ') || 'nada a enviar'}`],
+    ['Estado sem classificação (não editar)', JSON.stringify([...antesS, ...enviados].filter(id => pend.some(b => b.id === id)))], ['Pessoas avisadas', [...porPessoa.keys()].join(', ')]] }]);
+  log('Sem classificação: ' + (log2.join(' · ') || 'nada a enviar'));
 } catch (e) {
   await sh.escrever(P, [{ range: `'${ABA}'!A1:B1`, values: [['Distrato – último resultado', `❌ Falhou em ${agora}: ${e.message}`]] }]).catch(() => {});
   console.error(e); process.exit(1);
