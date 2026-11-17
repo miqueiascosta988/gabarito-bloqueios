@@ -52,6 +52,8 @@ try {
     const ini = String(m[I['Início']]), checkout = String(m[I['Checkout']]);
     if (!(ini <= amanha && checkout > hoje)) continue;  // só se o bloqueio estava valendo agora
     if (String(m[I['Status']]).startsWith('Encerrado')) continue;
+    // retirado antes do previsto só é avisado UMA vez: se já saiu num aviso anterior, não volta (antes voltava todo dia com "libera hoje")
+    if (jaAvisados.has(m[0])) continue;
     if (foraDoGov(m[I['Unidade']], m[I['Prédio (tag)']], EXCLUIR)) continue;
     cands.push({ id: m[0], lid: m[I['Listing ID']], un: m[I['Unidade']], checkout: hoje, nota: m[I['Nota (Guesty)']], categoria: m[I['Categoria']], retirado: true });
   }
