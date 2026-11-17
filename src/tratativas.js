@@ -19,9 +19,9 @@ export function offboardedAtivos(linhas, I, hoje) {
 
 // Cards concluídos no pipe de Distrato cuja unidade continua ativa na Guesty E já tem bloqueio Offboarded.
 export function paraInativar(cards, off) {
-  const out = [];
-  for (const c of cards) { const u = off.get(chaveUnidade(c.title)); if (u) out.push({ ...u, card: c.id, concluido: String(c.finished_at || '').slice(0, 10) }); }
-  return out.sort((a, b) => a.un.localeCompare(b.un));
+  const out = new Map();  // uma linha por unidade, mesmo que esteja nos dois pipes
+  for (const c of cards) { const k = chaveUnidade(c.title), u = off.get(k); if (u && !out.has(k)) out.set(k, { ...u, card: c.id, origem: c.origem || '', concluido: String(c.finished_at || '').slice(0, 10) }); }
+  return [...out.values()].sort((a, b) => a.un.localeCompare(b.un));
 }
 
 // reserva [in, out) sobrepõe algum bloqueio [ini, fim] (fim = última noite)
@@ -34,13 +34,13 @@ const br = d => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(2, 4)}`;
 export function mensagem({ reservas, inativar, customer, otas, pessoas }) {
   const partes = [];
   if (reservas.length) {
-    partes.push(`:rotating_light: <!subteam^${customer}> ${pessoas.map(p => `<@${p}>`).join(' ')} — *unidades em distrato com reserva futura*: realocar ou cancelar.`);
+    partes.push(`:rotating_light: ${[...[].concat(customer).filter(Boolean).map(g => `<!subteam^${g}>`), ...pessoas.map(p => `<@${p}>`)].join(' ')} — *unidades em distrato com reserva futura*: realocar ou cancelar.`);
     for (const u of reservas) partes.push(`• *${u.un}* (saída a partir de ${br(u.blocos.map(b => b.ini).sort()[0])}): ` + u.res.map(r => `${r.cod} (${br(r.in)}–${br(r.out)}, ${r.canal})`).join(' · '));
   }
   if (inativar.length) {
-    partes.push(`:no_entry: <!subteam^${otas}> — *distrato concluído no Pipefy, bloqueio Saída na Guesty, mas o listing segue ativo*: inativar na Guesty.`);
+    partes.push(`:no_entry: <!subteam^${otas}> — *distrato concluído no Pipefy neste mês, bloqueio Saída na Guesty, mas o listing segue ativo*: inativar na Guesty.`);
     const ok = inativar.filter(u => !u.aguardando), esp = inativar.filter(u => u.aguardando);
-    for (const u of ok) partes.push(`• *${u.un}* (card ${u.card}, concluído em ${br(u.concluido)}) — sem reservas futuras, pode inativar`);
+    for (const u of ok) partes.push(`• *${u.un}* (${u.origem ? u.origem + ' · ' : ''}card ${u.card}, concluído em ${br(u.concluido)}) — sem reservas futuras, pode inativar`);
     for (const u of esp) partes.push(`• :hourglass: *${u.un}* — NÃO inativar ainda: ${u.aguardando} reserva(s) futura(s) a resolver`);
   }
   return partes.join('\n');

@@ -20,8 +20,11 @@ const CANAL_MNT = env('CANAL_MANUTENCAO', 'C0CG9VC6CHK'), GRUPO_MNT = env('GRUPO
 const GRUPOS_RES = env('GRUPOS_RESERVAS', 'S09KAJK51NZ,S0AEE8U4W1Y,S0AF8HQ565N,S0AE7RXRU9H').split(',').map(x => x.trim());
 const CANAL_RES = env('CANAL_RESERVAS', 'C0CGD9VG1PG'), JANELA_RES = Number(env('JANELA_RESERVAS', '90'));
 const CANAL_SC = env('CANAL_SEM_CLASSIFICACAO', 'C0CG92BJVQT');
-const PESSOAS = env('PESSOAS_CUSTOMER', 'U0930HJEBPC,U06RCDACJ07').split(',');  // Jeniffer, Stella
-const PIPE = env('PIPE_DISTRATO', '302907056'), FASE = env('FASE_CONCLUIDO', '318332815'), DESDE = env('DISTRATO_DESDE', '2026-09-01');
+const PESSOAS = env('PESSOAS_CUSTOMER', '').split(',').filter(Boolean);  // pessoas avulsas (vazio: só grupos)
+// Fases que contam como "distrato concluído" (só cards que chegaram nelas no MÊS ATUAL):
+//   Distrato [360 Full] › Concluído  ·  Implantação [360 Full] › Unidade Distratada
+const FASES = env('FASES_DISTRATO', '318332815:Distrato,317568227:Implantação').split(',').map(x => { const [id, nome] = x.split(':'); return { id: id.trim(), nome: (nome || '').trim() }; });
+const DESDE = env('DISTRATO_DESDE', hojeSP().slice(0, 8) + '01');
 const SIMULAR = /^(sim|true|1)$/i.test(env('SLACK_SIMULAR', ''));
 const P = CFG.planilha, ABA = 'Tratativas';
 const sh = await criaSheets(), hoje = hojeSP(), agora = agoraSP(), log = console.log;
@@ -49,14 +52,14 @@ async function envia(canal, texto) {
   throw new Error('Configure o secret SLACK_BOT_TOKEN ou MAKE_WEBHOOK_SLACK');
 }
 
-async function pipefy(token) {
+async function pipefy(token, FASE, origem) {
   const out = []; let cur = null;
   do {
     const r = await fetch('https://api.pipefy.com/graphql', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'content-type': 'application/json' },
       body: JSON.stringify({ query: 'query($c:String){phase(id:' + FASE + '){cards(first:50,after:$c){pageInfo{hasNextPage endCursor} edges{node{id title finished_at}}}}}', variables: { c: cur } }),
       signal: AbortSignal.timeout(30000) });
     const j = await r.json(); if (j.errors) throw new Error('Pipefy: ' + JSON.stringify(j.errors).slice(0, 300));
-    const c = j.data.phase.cards; out.push(...c.edges.map(e => e.node)); cur = c.pageInfo.hasNextPage ? c.pageInfo.endCursor : null;
+    const c = j.data.phase.cards; out.push(...c.edges.map(e => ({ ...e.node, origem }))); cur = c.pageInfo.hasNextPage ? c.pageInfo.endCursor : null;
   } while (cur);
   return out.filter(c => String(c.finished_at || '') >= DESDE);
 }
@@ -89,7 +92,8 @@ try {
     const res = fut.filter(x => sobrepoe(x, u.blocos));
     if (res.length) reservas.push({ ...u, res });
   }
-  const cards = await pipefy(pfToken);
+  const cards = [];
+  for (const f of FASES) cards.push(...await pipefy(pfToken, f.id, f.nome));
   // confirma na Guesty, agora, que o listing continua ativo (a planilha mãe é da leitura das 08:00)
   const inativar = [];
   // e que NÃO há nenhuma reserva futura: com reserva, a unidade fica aguardando (aparece na lista do team-customer)
@@ -97,11 +101,11 @@ try {
     const l = await g.get(`/listings/${u.lid}?fields=active`); if (!l.active) continue;
     const fut = todas.get(u.lid) || []; inativar.push({ ...u, aguardando: fut.length });
   }
-  log(`${reservas.length} unidades com reserva futura · ${cards.length} cards concluídos desde ${DESDE} · ${inativar.length} para inativar`);
+  log(`${reservas.length} unidades com reserva futura · ${cards.length} cards concluídos desde ${DESDE} (${FASES.map(f => f.nome).join(' + ')}) · ${inativar.length} para inativar`);
 
   const atual = chaves(reservas, inativar), antes = new Set(JSON.parse((est[0] || [])[0] || '[]'));
   const novo = atual.some(k => !antes.has(k));
-  const texto = mensagem({ reservas, inativar, customer: CUSTOMER, otas: OTAS, pessoas: PESSOAS });
+  const texto = mensagem({ reservas, inativar, customer: GRUPOS_RES, otas: OTAS, pessoas: PESSOAS });
   let res = 'Sem novidade';
   if (novo && texto) res = await envia(CANAL, texto + await link('Distrato'));
   await sh.escrever(P, [{ range: `'${ABA}'!A1:B3`, values: [['Distrato – último resultado', `${agora} · ${res} · ${reservas.length} com reserva · ${inativar.length} para inativar`],
