@@ -26,7 +26,10 @@ try {
   if (linhas.length !== 1) throw new Error(`Esperava 1 linha "${CFG.conta}" na aba ${CFG.tokensAba}, achei ${linhas.length}`);
   const g = criaGuesty(String(linhas[0][CFG.colToken] || '').trim(), CFG.intervaloMs);
 
-  const [base, anterior] = await sh.ler(P, ['Bloqueios!A2:Y', `'${ABA}'!A5:A`]);
+  const [base, anterior, memRet] = await sh.ler(P, ['Bloqueios!A2:Y', `'${ABA}'!A5:A`, "'Tratativas'!B18"]).catch(async () => [...await sh.ler(P, ['Bloqueios!A2:Y', `'${ABA}'!A5:A`]), []]);
+  // memória permanente dos encurtados/retirados já avisados ao GOV: { blockId: 'AAAA-MM-DD' } (guarda 45 dias)
+  const semMemoria = !((memRet || [])[0] || [])[0];
+  let retAvisados = {}; try { retAvisados = JSON.parse(((memRet || [])[0] || [])[0] || '{}'); } catch { retAvisados = {}; }
   const jaAvisados = new Set(anterior.map(r => r[0]).filter(Boolean));
   const mae = Object.fromEntries(base.filter(r => r[0]).map(r => [r[0], r]));
 
@@ -45,7 +48,10 @@ try {
     if (checkout !== hoje && checkout !== amanha) continue;
     const m = mae[b.id];
     if (foraDoGov(b.un, b.tag, EXCLUIR)) continue;
-    cands.push({ id: b.id, lid: b.lid, un: b.un, checkout, nota: b.nota, categoria: m ? m[I['Categoria']] : '' });
+    const antes = m ? String(m[I['Última noite']] || '') : '';
+    const encurtado = antes && antes > b.fim;   // a planilha tinha um fim maior: alguém encurtou o bloqueio
+    if (encurtado && retAvisados[b.id]) continue;
+    cands.push({ id: b.id, lid: b.lid, un: b.un, checkout, nota: b.nota, categoria: m ? m[I['Categoria']] : '', encurtado, eraAte: encurtado ? antes : '' });
   }
   for (const m of base) {                           // retirado antes do previsto: estava na base, sumiu da Guesty hoje
     if (!m[0] || vivos.has(m[0]) || !lidos.has(m[I['Listing ID']]) || bloqueadoHoje.has(m[I['Listing ID']])) continue;
@@ -53,9 +59,10 @@ try {
     if (!(ini <= amanha && checkout > hoje)) continue;  // só se o bloqueio estava valendo agora
     if (String(m[I['Status']]).startsWith('Encerrado')) continue;
     // retirado antes do previsto só é avisado UMA vez: se já saiu num aviso anterior, não volta (antes voltava todo dia com "libera hoje")
-    if (jaAvisados.has(m[0])) continue;
+    if (retAvisados[m[0]]) continue;  // já avisado uma vez: não volta
+    if (semMemoria) { retAvisados[m[0]] = hoje; continue; }  // 1ª execução: os retirados antigos já foram avisados nos dias anteriores
     if (foraDoGov(m[I['Unidade']], m[I['Prédio (tag)']], EXCLUIR)) continue;
-    cands.push({ id: m[0], lid: m[I['Listing ID']], un: m[I['Unidade']], checkout: hoje, nota: m[I['Nota (Guesty)']], categoria: m[I['Categoria']], retirado: true });
+    cands.push({ id: m[0], lid: m[I['Listing ID']], un: m[I['Unidade']], checkout: hoje, nota: m[I['Nota (Guesty)']], categoria: m[I['Categoria']], retirado: true, eraAte: String(m[I['Última noite']] || '') });
   }
 
   // regra → IA só nas dúvidas
@@ -112,6 +119,11 @@ try {
     const r = await fetch(WEBHOOK, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ canal: CANAL, texto }), signal: AbortSignal.timeout(30000) });
     if (!r.ok) throw new Error('Webhook do Make respondeu ' + r.status);
     log('Aviso enviado ao Make.');
+  }
+  if (!/^(sim|true|1)$/i.test(process.env.SLACK_SIMULAR || '')) {
+    for (const i of itens) if (i.retirado || i.encurtado) retAvisados[i.id] = hoje;
+    for (const [k, d] of Object.entries(retAvisados)) if (d < addDia(hoje, -45)) delete retAvisados[k];
+    await sh.escrever(P, [{ range: "'Tratativas'!A18:B18", values: [['GOV – encurtados/retirados já avisados (não editar)', JSON.stringify(retAvisados)]] }]).catch(e => log('memória GOV não gravada: ' + e.message));
   }
   await sh.escrever(P, [{ range: 'Painel!B7', values: [[`${agora} · GOV: ${itens.length} unidades para repasse (${itens.filter(i => i.p === 0).length} urgentes)`]] }]);
 } catch (e) {

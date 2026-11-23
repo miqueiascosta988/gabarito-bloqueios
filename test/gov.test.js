@@ -19,10 +19,11 @@ test('prioridade pelo próximo check-in', () => {
 test('mensagem agrupa por prioridade e mostra retirados', () => {
   const t = montaMensagem({ grupo: 'S0B45L13KDG', hoje: '2026-11-10', turno: 'manhã', urlPlanilha: 'U', itens: [
     { un: 'RM216', checkout: '2026-11-11', proximo: '2026-11-11', conf: 'HM1', nota: 'Vazamento', p: 0, novo: true },
-    { un: 'HT1501', checkout: '2026-11-10', nota: 'Pintura', p: 3, retirado: true }] });
+    { un: 'HT1501', checkout: '2026-11-10', nota: 'Pintura', p: 3, retirado: true, eraAte: '2026-12-30' }] });
   assert.match(t, /^Olá, <!subteam\^S0B45L13KDG>!/);
   assert.match(t, /URGENTE[\s\S]*RM216\* · libera 11\/11 · próximo check-in 11\/11 \(HM1\)/);
-  assert.match(t, /Sem pressa[^\n]*HT1501 :leftwards_arrow_with_hook:/);
+  assert.match(t, /Liberou ANTES do previsto[\s\S]*HT1501\* · bloqueio retirado \(era até 30\/12\) · liberou 10\/11 · sem reserva/);
+  assert.doesNotMatch(t, /Sem pressa[^\n]*HT1501/);
   assert.equal(montaMensagem({ itens: [], grupo: 'S', hoje: '2026-11-10', turno: 'x', urlPlanilha: 'U' }), '');
 });
 

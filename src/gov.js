@@ -64,18 +64,23 @@ export function montaMensagem({ itens, grupo, hoje, turno, urlPlanilha }) {
   itens = itens.slice();
   const nota = i => (i.nota || i.categoria || 'sem nota').replace(/\s*\n+\s*/g, ' / ').slice(0, 80);
   const linha = i => `• ${i.destaque ? ':star: ' : ''}*${i.un}* · libera ${dm(i.checkout)}${i.proximo ? ` · próximo check-in ${dm(i.proximo)}${i.conf ? ` (${i.conf})` : ''}` : ''}` +
-    ` · _${nota(i)}_${i.retirado ? ' :leftwards_arrow_with_hook:' : ''}${i.ia ? ' :robot_face:' : ''}${i.duvida ? ' :grey_question:' : ''}${i.novo ? ' :new:' : ''}`;
+    ` · _${nota(i)}_${i.ia ? ' :robot_face:' : ''}${i.duvida ? ' :grey_question:' : ''}${i.novo ? ' :new:' : ''}`;
   const ord = xs => xs.slice().sort((a, b) => (a.prio || 3) - (b.prio || 3) || (a.checkout + a.un).localeCompare(b.checkout + b.un));
   // à tarde, late check-out vai no topo com prioridade máxima
   const late = turno === 'tarde' ? itens.filter(i => i.late) : [];
   itens = itens.filter(i => !late.includes(i));
+  // encurtados/retirados em seção própria: o bloqueio não existe mais (ou acabou antes) e o GOV não deve procurar por ele na Guesty
+  const antes = itens.filter(i => i.retirado || i.encurtado);
+  itens = itens.filter(i => !antes.includes(i));
   const urg = itens.filter(i => i.p === 0), dia = itens.filter(i => i.p === 1), resto = itens.filter(i => i.p >= 2);
   const out = [`Olá, <!subteam^${grupo}>! :broom: *Repasse/limpeza — unidades saindo de bloqueio* (${turno}, ${dm(hoje)}) · ${itens.length + late.length} unidades, ${urg.length + late.length} urgentes`];
   if (late.length) out.push('', ':alarm_clock: *LATE CHECK-OUT — prioridade máxima: limpeza só depois do horário combinado*', ...ord(late).map(linha));
   if (urg.length) out.push('', ':rotating_light: *URGENTE — próximo hóspede entra no mesmo dia da liberação*', ...ord(urg).map(linha));
   if (dia.length) out.push('', ':large_orange_circle: *Check-in no dia seguinte*', ...ord(dia).map(linha));
+  if (antes.length) out.push('', ':scissors: *Liberou ANTES do previsto — bloqueio retirado ou encurtado na Guesty* (não procurar o bloqueio: ele não existe mais ou já terminou; só fazer o repasse)',
+    ...ord(antes).map(i => `• ${i.p === 0 ? ':red_circle: ' : ''}*${i.un}* · ${i.retirado ? 'bloqueio retirado' : 'bloqueio encurtado'}${i.eraAte ? ` (era até ${dm(i.eraAte)})` : ''} · liberou ${dm(i.checkout)}${i.proximo ? ` · próximo check-in ${dm(i.proximo)}` : ' · sem reserva'} · _${nota(i)}_`));
   // check-in mais adiante ou sem reserva: só os nomes (detalhe fica na planilha) para a mensagem não ficar longa
-  if (resto.length) out.push('', `:white_circle: *Sem pressa (check-in mais adiante ou sem reserva) — ${resto.length}:* ` + ord(resto).map(i => i.un + (i.retirado ? ' :leftwards_arrow_with_hook:' : '')).join(', '));
-  out.push('', `:leftwards_arrow_with_hook: bloqueio retirado antes do previsto · :robot_face: classificado pela IA · :grey_question: conferir · :new: novo desde o último aviso · :star: prioridade máxima (Regras GOV) · <${urlPlanilha}|Bloqueios_por_tipo_360Suites › Limpeza>`);
+  if (resto.length) out.push('', `:white_circle: *Sem pressa (check-in mais adiante ou sem reserva) — ${resto.length}:* ` + ord(resto).map(i => i.un).join(', '));
+  out.push('', `:scissors: liberou antes do previsto · :red_circle: check-in hoje · :robot_face: classificado pela IA · :grey_question: conferir · :new: novo desde o último aviso · :star: prioridade máxima (Regras GOV) · <${urlPlanilha}|Bloqueios_por_tipo_360Suites › Limpeza>`);
   return out.join('\n');
 }
