@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { segmento, nicknameValido, distribui } from '../src/distribui.js';
 
 test('segmento: ordem e palavra inteira', () => {
-  assert.equal(segmento('Unidade vendida', '').seg, 'Distrato');
+  assert.equal(segmento('Unidade vendida', '').seg, 'Venda');
+  assert.equal(segmento('DISTRATO - unidade vendida', '').seg, 'Distrato');
   assert.equal(segmento('Hospede do RE302 está no apartamento, devido a check-in sujo sem limpeza', '').seg, 'Limpeza');
   assert.equal(segmento('Troca de hóspede devido a CHECKIN SUJO', '').seg, 'Limpeza');
   assert.equal(segmento('Distrato - check in sujo', '').seg, 'Limpeza');

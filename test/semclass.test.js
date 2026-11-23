@@ -23,3 +23,10 @@ test('sugere o motivo pela nota', () => {
   assert.equal(sugereMotivo(''), null);
   assert.match(mensagemPessoa([{ un: 'X', ini: '2026-11-16', fim: '2026-11-18', nota: 'SEM MÓVEIS', problema: 'p' }], true), /Lembrete semanal[\s\S]*Sugestão: motivo \*Não vender\*/);
 });
+test('venda é Não vender; fotos é Integração; check-in sujo é Limpeza', () => {
+  assert.equal(sugereMotivo('UNIDADE VENDIDA'), 'Não vender');
+  assert.equal(sugereMotivo('Venda concluída'), 'Não vender');
+  assert.equal(sugereMotivo('COMERCIAL - FOTOS'), 'Integração');
+  assert.equal(sugereMotivo('Check-in sujo'), 'Limpeza');
+  assert.equal(sugereMotivo('DISTRATO'), 'Saída');
+});

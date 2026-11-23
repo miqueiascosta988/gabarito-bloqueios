@@ -12,12 +12,14 @@ const R = (...ks) => ks;
 export const SEGMENTOS = [
   // PRIORIDADE MÁXIMA: check-in sujo vai sempre para o GOV programar a limpeza (vence distrato, troca, reservas…)
   { seg: 'Limpeza', kw: R('check-in sujo', 'check-in suja', 'check in sujo', 'check in suja', 'checkin sujo', 'checkin suja', 'check-in sujeira', 'checkin com sujeira', 'check-in com sujeira') },
-  { seg: 'Distrato', ex: R('possivel troca', 'troca*'), kw: R('distrato*', 'dsitrato*', 'churn*', 'chrun*', 'vendid*', 'venda', 'saindo da base', 'saindo da gestao', 'fora da base', 'termino de contrato', 'vencimento do contrato'), motivo: ['offboarded', 'deactivated'] },
+  { seg: 'Distrato', ex: R('possivel troca', 'troca*'), kw: R('distrato*', 'dsitrato*', 'churn*', 'chrun*', 'saindo da base', 'saindo da gestao', 'fora da base', 'termino de contrato', 'vencimento do contrato'), motivo: ['offboarded', 'deactivated'] },
   { seg: 'Reservas', kw: R('reserva cancelada', 'arrumar reserva', 'troca', 'troca de uh', 'realocac*', 'realocad*', 'late check*', 'late-check*',
       'early check*', 'early-check*', 'prorrog*', 'uh ocupada', 'unidade ocupada', 'hospede*', 'overbooking'),
     // "troca da fechadura/colchão…" é manutenção, não troca de hóspede
     ex: R('fechadura*', 'colchao*', 'lampada*', 'enxova*', 'chuveiro*', 'torneira*', 'tomada*', 'persiana*', 'cortina*') },
   { seg: 'Fotos', kw: R('foto*') },
+  // venda (em processo ou concluída) é "Não vender", não Saída
+  { seg: 'Venda', kw: R('vendid*', 'venda', 'processo de venda', 'venda concluida', 'venda do imovel') },
   { seg: 'Comercial', kw: R('comercia*', 'prospecc*', 'marketing', 'mkt', 'evento*', 'diretora', 'investidor*') },
   { seg: 'Implantação', kw: R('implantac*', 'onboarding', 'setup', 'configurac*'), motivo: ['onboarding'] },
   { seg: 'Condomínio', kw: R('condominio*', 'portaria', 'sindic*', 'administradora') },
@@ -36,7 +38,7 @@ export const SEGMENTOS = [
 const DONO = ['proprietari*', 'prop.', 'prop', 'owner'];
 // Segmento → aba(s) da Bloqueios_por_tipo
 export const ABAS = {
-  'Distrato': ['Distrato'], 'Reservas': ['Reservas'], 'Fotos': ['Comercial'], 'Comercial': ['Comercial'], 'Implantação': ['Implantação', 'Proprietário'],
+  'Distrato': ['Distrato'], 'Reservas': ['Reservas'], 'Fotos': ['Implantação'], 'Venda': ['Proprietário'], 'Comercial': ['Comercial'], 'Implantação': ['Implantação', 'Proprietário'],
   'Condomínio': ['Proprietário'], 'MNT-Fechadura': ['Manutenção'], 'MNT-Ar Condicionado': ['Manutenção'], 'MNT-Dedetização': ['Manutenção'],
   'MNT-Preventiva': ['Manutenção'], 'MNT-Corretiva': ['Manutenção'], 'Limpeza': ['Limpeza'], 'Visita': ['Proprietário'],
   'Housi': ['Sem classificação'], 'Sem classificação': ['Sem classificação'],

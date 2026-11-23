@@ -8,7 +8,7 @@ export const CATEGORIA = {
   'manutencao (subtipo a definir)': true, 'reforma': true, 'emergencia': true, 'limpeza': true,
   'locacao longa': true, 'implantacao': true, 'virada de operacao': true, 'ocupada / prorrogacao': true, 'proprietario': true,
   'late checkout / early check-in': true, 'troca': true, 'reserva cancelada': false, 'vistoria': false, 'condominio': false,
-  'distrato': false, 'venda': false, 'comercial - fotos': false, 'desativada': false,
+  'distrato': false, 'venda': false, 'comercial - fotos': false, 'implantacao - fotos': false, 'fotos': false, 'desativada': false,
 };
 // Palavras na nota que indicam sujeira/obra (vence a categoria "não")
 export const SUJA = ['early check', 'early-check', 'checkout antecipado', 'saiu antes', 'vazament', 'vazando', 'infiltra', 'pintura', 'pintar', 'obra', 'reforma', 'mofo', 'entupi', 'hidraul',

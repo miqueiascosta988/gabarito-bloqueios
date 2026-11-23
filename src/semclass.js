@@ -25,14 +25,15 @@ export function pendencias(linhas, excluir = []) {
 // Motivo sugerido (nome da tela da Guesty) a partir da nota
 const nrm = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const POR_SEG = { 'Distrato': 'Saída', 'Implantação': 'Integração', 'Limpeza': 'Limpeza', 'Visita': 'Bloqueio do proprietário', 'Condomínio': 'Bloqueio do proprietário',
-  'Reservas': 'Outro', 'Comercial': 'Outro', 'Fotos': 'Outro', 'Housi': 'Outro' };
+  'Reservas': 'Outro', 'Comercial': 'Outro', 'Fotos': 'Integração', 'Venda': 'Não vender', 'Housi': 'Outro' };
 export function sugereMotivo(nota) {
   const n = nrm(nota);
   if (!n.trim()) return null;
   if (/emergen|sem energia|sem luz|interdit|alagad/.test(n)) return 'Fora de serviço';
   if (/sem mob|sem move|somente loca|apenas long|long stay|mensal|locacao longa|contrato de \d+ mes/.test(n)) return 'Não vender';
-  if (/processo de venda|negocia/.test(n)) return 'Não vender';
-  if (/vendid|distrat|churn|chrun/.test(n)) return 'Saída';
+  if (/processo de venda|negocia|venda|vendid/.test(n)) return 'Não vender';
+  if (/distrat|churn|chrun/.test(n)) return 'Saída';
+  if (/foto/.test(n)) return 'Integração';
   const seg = segmento(nota, '').seg;
   if (seg.startsWith('MNT-')) return 'Problemas de manutenção';
   if (/realoca|troca|reserva|hospede|late check|early check|prorroga/.test(n)) return 'Outro';
