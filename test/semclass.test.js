@@ -30,3 +30,13 @@ test('venda é Não vender; fotos é Integração; check-in sujo é Limpeza', ()
   assert.equal(sugereMotivo('Check-in sujo'), 'Limpeza');
   assert.equal(sugereMotivo('DISTRATO'), 'Saída');
 });
+test('limpeza vence troca/mensalista; geladeira é manutenção', () => {
+  assert.equal(sugereMotivo('LIMPEZA - TROCA DE QUARTO'), 'Limpeza');
+  assert.equal(sugereMotivo('Limpeza pos saida de mensalista'), 'Limpeza');
+  assert.equal(sugereMotivo('SEM EQUIPE PARA LIMPAR ESSA UNIDADE'), 'Limpeza');
+  assert.equal(sugereMotivo('FALTA DE PRESTADOR'), 'Limpeza');
+  assert.equal(sugereMotivo('Repasse - Geladeira'), 'Problemas de manutenção');
+  assert.equal(sugereMotivo('14H - LATE CHECK OUT FREE'), 'Outro');
+  assert.equal(sugereMotivo('TROCA RM404'), 'Outro');
+  assert.equal(sugereMotivo('Saida mensalista'), 'Limpeza');
+});

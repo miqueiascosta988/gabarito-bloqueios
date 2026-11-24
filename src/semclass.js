@@ -30,6 +30,10 @@ export function sugereMotivo(nota) {
   const n = nrm(nota);
   if (!n.trim()) return null;
   if (/emergen|sem energia|sem luz|interdit|alagad/.test(n)) return 'Fora de serviço';
+  // limpeza vence: o bloqueio existe para limpar (mesmo com troca, reserva cancelada, saída de mensalista ou checkout antecipado)
+  if (/limpeza|limpar|sujo|suja\b|sem equipe|falta de prestador|higieniz|enxoval|saida (de )?mensalista|check[ -]?out antecipado/.test(n)) return 'Limpeza';
+  if (/late[\s-]*check/.test(n)) return 'Outro';
+  if (/geladeira|freezer|descongel|colchao/.test(n)) return 'Problemas de manutenção';
   if (/sem mob|sem move|somente loca|apenas long|long stay|mensal|locacao longa|contrato de \d+ mes/.test(n)) return 'Não vender';
   if (/processo de venda|negocia|venda|vendid/.test(n)) return 'Não vender';
   if (/distrat|churn|chrun/.test(n)) return 'Saída';
