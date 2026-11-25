@@ -77,3 +77,9 @@ test('motivo Cleaning vai para Limpeza; "não prorrogar" vai para Reservas', asy
   assert.equal(segmento('Saida mensalista', 'Cleaning').seg, 'Limpeza');
   assert.equal(segmento('NÃO PRORROGAR', 'Other').seg, 'Reservas');
 });
+
+test('aguardando proprietário também vai para a aba Proprietário', async () => {
+  const { aguardaProprietario } = await import('../src/distribui.js');
+  assert.equal(aguardaProprietario('SEM ENERGIA – AGUARDANDO PROPRIETÁRIO (religação) – SEM DATA'), true);
+  assert.equal(aguardaProprietario('VISITA PROP.'), false);
+});

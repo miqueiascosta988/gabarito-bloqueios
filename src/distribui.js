@@ -44,6 +44,8 @@ export const ABAS = {
   'Housi': ['Sem classificação'], 'Sem classificação': ['Sem classificação'],
 };
 
+export const aguardaProprietario = nota => /aguardando (o )?propriet/.test(nrm(nota));
+
 const esc = s => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 const rx = k => k.endsWith('*') ? new RegExp(`(^|[^a-z0-9])${esc(k.slice(0, -1))}`) : new RegExp(`(^|[^a-z0-9])${esc(k)}($|[^a-z0-9])`);
 const CACHE = new Map(); const tem = (t, k) => { if (!CACHE.has(k)) CACHE.set(k, rx(k)); return CACHE.get(k).test(t); };
@@ -97,7 +99,10 @@ export function distribui({ linhas, hoje, diasAntes = 3 }) {
     const sit = ini > hoje ? 'Começa em breve' : 'Em curso';
     const linha = [r[C.id], r[C.un], r[C.predio], ini, fim, r[C.noites], r[C.nota], r[C.por], d(r[C.em]), r[C.tipo], r[C.status], sit, r[C.time], r[C.alerta], r[C.sev], r[C.trat], seg]
       .map(v => v ?? '');
-    for (const aba of ABAS[seg] || ['Sem classificação']) {
+    // "AGUARDANDO PROPRIETÁRIO" na nota: além da aba do problema, vai para Proprietário (RP cobra orçamento/religação)
+    const abas = [...(ABAS[seg] || ['Sem classificação'])];
+    if (aguardaProprietario(r[C.nota]) && !abas.includes('Proprietário')) abas.push('Proprietário');
+    for (const aba of abas) {
       if (aba === 'Limpeza' && foraDoGov(r[C.un], r[C.predio], EXCLUIR_GOV)) { cont.foraGov++; continue; }
       (porAba[aba] ||= []).push(linha);
     }

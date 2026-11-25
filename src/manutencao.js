@@ -1,5 +1,5 @@
 // Tratativa da aba Manutenção: prazo, SLA sugerido, como encurtar o bloqueio e os mais antigos.
-import { segmento } from './distribui.js';
+import { segmento, aguardaProprietario } from './distribui.js';
 const nrm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const dias = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 
@@ -35,7 +35,7 @@ export function analisa(linhas, I, hoje) {
     const t = tipoDe(nota), idade = Math.max(0, dias(ini, hoje)), dur = dias(ini, fim) + 1;
     const semPrazo = dur > 60;
     out.push({ id: r[I['Block ID']], un: r[I['Unidade']], ini, fim, nota: nota.replace(/\s+/g, ' ').slice(0, 60), tipo: t.tipo, sla: t.sla, dica: t.dica,
-      idade, dur, semPrazo, continuacao: /\[continua[cç][aã]o do bloqueio/i.test(nota), estourado: ini <= hoje && idade > t.sla, longo: dur > t.sla * 2, futuro: ini > hoje });
+      idade, dur, semPrazo, continuacao: /\[continua[cç][aã]o do bloqueio/i.test(nota), aguardaProp: aguardaProprietario(nota), estourado: ini <= hoje && idade > t.sla && !aguardaProprietario(nota), longo: dur > t.sla * 2, futuro: ini > hoje });
   }
   return out.sort((a, b) => b.idade - a.idade);
 }
@@ -53,11 +53,16 @@ export function mensagem({ novos, todos, grupo, max = 10 }) {
       p.push(`*${tipo}* · SLA sugerido *${t.sla} dia${t.sla > 1 ? 's' : ''}*\n` + bs.map(b => `   • ${b.un} (${br(b.ini)}${b.dur > 1 ? ` · ${b.dur} noites` : ''})${b.longo ? ' :arrow_down: dá para encurtar?' : ''}${tipo === 'Manutenção geral' ? ` — ${b.nota}` : ''}`).join('\n') + `\n   :bulb: ${t.dica}`);
     }
   }
-  const atras = todos.filter(b => b.estourado || b.semPrazo).slice(0, max);
+  const esperando = todos.filter(b => b.aguardaProp);
+  if (esperando.length) {
+    p.push(`\n*:hourglass_flowing_sand: Aguardando proprietário (não conta no SLA da manutenção — RP acompanha):*`);
+    for (const b of esperando) p.push(`• *${b.un}* · ${b.nota} · parado há *${b.idade} dias*`);
+  }
+  const atras = todos.filter(b => (b.estourado || b.semPrazo) && !b.aguardaProp).slice(0, max);
   if (atras.length) {
     p.push(`\n*:hourglass: Há mais tempo ativos / fora do SLA:*`);
     for (const b of atras) p.push(`• *${b.un}* · ${b.nota || '(sem nota)'} · ativo há *${b.idade} dias* (SLA ${b.sla})${b.semPrazo ? ' · :warning: bloqueio de ' + b.dur + ' noites: qual a data real de entrega?' : ''}`);
-    const resto = todos.filter(b => b.estourado || b.semPrazo).length - atras.length;
+    const resto = todos.filter(b => (b.estourado || b.semPrazo) && !b.aguardaProp).length - atras.length;
     if (resto > 0) p.push(`…e mais ${resto} na aba Manutenção.`);
   }
   return p.join('\n');

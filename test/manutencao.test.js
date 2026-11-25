@@ -32,3 +32,11 @@ test('continuação de bloqueio quebrado não entra como novo', () => {
   const todos = analisa(L, I, '2026-11-16');
   assert.doesNotMatch(mensagem({ novos: todos, todos, grupo: 'SG' }), /Novos/);
 });
+
+test('aguardando proprietário: não conta no SLA e aparece em seção própria', () => {
+  const L = [['p','PC106','Sim','2026-10-15','2026-11-26','VAZAMENTO – AGUARDANDO PROPRIETÁRIO (aprovação de orçamento) – SEM DATA','Maintenance','OK']];
+  const todos = analisa(L, I, '2026-11-25');
+  assert.equal(todos[0].aguardaProp, true); assert.equal(todos[0].estourado, false);
+  const t = mensagem({ novos: [], todos, grupo: 'SG' });
+  assert.match(t, /Aguardando proprietário[\s\S]*PC106/); assert.doesNotMatch(t, /fora do SLA:\*\n• \*PC106/);
+});
