@@ -92,6 +92,12 @@ export async function sincronizaVF(sh, vfId, gab, log = console.log) {
   if (!regras.length) throw new Error('VF: nenhuma regra ativa (coluna H = SIM) na aba Regras — abortado por segurança');
   const r = planejaVF({ gab, vf, regras });
   // grava em blocos para não estourar o tamanho de requisição do Sheets
+  // a aba Bloqueios da VF tem limite de linhas: se a base cresceu, aumenta antes de gravar (senão "exceeds grid limits")
+  const maxLinha = Math.max(0, ...r.data.map(d => Number((d.range.match(/(\d+)(?::|$)/) || [])[1] || 0)));
+  const meta = await sh.api.spreadsheets.get({ spreadsheetId: vfId, fields: 'sheets.properties(sheetId,title,gridProperties.rowCount)' });
+  const aba = meta.data.sheets.find(x => x.properties.title === 'Bloqueios').properties;
+  if (maxLinha > aba.gridProperties.rowCount)
+    await sh.api.spreadsheets.batchUpdate({ spreadsheetId: vfId, requestBody: { requests: [{ appendDimension: { sheetId: aba.sheetId, dimension: 'ROWS', length: maxLinha - aba.gridProperties.rowCount + 1000 } }] } });
   for (let i = 0; i < r.data.length; i += 3000) await sh.escrever(vfId, r.data.slice(i, i + 3000));
   const txt = `VF: ${r.novos} novos · ${r.atualizados} atualizados · ${r.iguais} iguais · ${r.vinculadosBI} vinculados BI${r.alerta ? ' · ' + r.alerta : ''}`;
   log(txt);
