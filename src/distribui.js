@@ -16,10 +16,13 @@ export const SEGMENTOS = [
   { seg: 'Reservas', kw: R('reserva cancelada', 'arrumar reserva', 'troca', 'troca de uh', 'realocac*', 'realocad*', 'late check*', 'late-check*',
       'early check*', 'early-check*', 'prorrog*', 'uh ocupada', 'unidade ocupada', 'hospede*', 'overbooking'),
     // "troca da fechadura/colchão…" é manutenção, não troca de hóspede
-    ex: R('fechadura*', 'colchao*', 'lampada*', 'enxova*', 'chuveiro*', 'torneira*', 'tomada*', 'persiana*', 'cortina*') },
+    ex: R('fechadura*', 'colchao*', 'lampada*', 'enxova*', 'chuveiro*', 'torneira*', 'tomada*', 'persiana*', 'cortina*', 'proprietari*') },  // hóspede-proprietário é Proprietário
   { seg: 'Fotos', kw: R('foto*') },
   // venda (em processo ou concluída) é "Não vender", não Saída
   { seg: 'Venda', kw: R('vendid*', 'venda', 'processo de venda', 'venda concluida', 'venda do imovel') },
+  // moradia / mensalista / locação (Não vender ou Outro): aba Locação longa
+  { seg: 'Locação longa', kw: R('mensalist*', 'moradia', 'morador*', 'locacao*', 'locad*', 'aluguel*', 'long stay*', 'longstay*', 'quinto andar', 'urbanstay', 'olx', 'contrato de'),
+    ex: R('limpeza*', 'saida*', 'sujo*', 'suja*', 'repasse*') },  // limpeza após saída de mensalista é do GOV
   { seg: 'Comercial', kw: R('comercia*', 'prospecc*', 'marketing', 'mkt', 'evento*', 'diretora', 'investidor*') },
   { seg: 'Implantação', kw: R('implantac*', 'onboarding', 'setup', 'configurac*'), motivo: ['onboarding'] },
   { seg: 'Condomínio', kw: R('condominio*', 'portaria', 'sindic*', 'administradora') },
@@ -33,6 +36,8 @@ export const SEGMENTOS = [
       'torneira*', 'chuveiro*', 'tv', 'geladeira*', 'frigobar*', 'sofa*', 'porta', 'portas', 'janela*', 'persiana*', 'colchao*', 'cama', 'camas', 'obra', 'obras',
       'luz', 'enel', 'gas', 'internet', 'wi-fi', 'wifi', 'cooktop*', 'mofo*', 'conserto*', 'hidraul*', 'freezer*', 'microondas', 'fogao*'),
     motivo: ['maintenance', 'emergency out of order'] },
+  // sem palavra-chave, mas motivo Não vender: unidade fora da venda por moradia/locação
+  { seg: 'Locação longa', kw: [], motivo: ['do not sell'] },
   { seg: 'Housi', kw: R('housi*') },
 ];
 const DONO = ['proprietari*', 'prop.', 'prop', 'owner'];
@@ -41,7 +46,7 @@ export const ABAS = {
   'Distrato': ['Distrato'], 'Reservas': ['Reservas'], 'Fotos': ['Implantação'], 'Venda': ['Proprietário'], 'Comercial': ['Comercial'], 'Implantação': ['Implantação', 'Proprietário'],
   'Condomínio': ['Proprietário'], 'MNT-Fechadura': ['Manutenção'], 'MNT-Ar Condicionado': ['Manutenção'], 'MNT-Dedetização': ['Manutenção'],
   'MNT-Preventiva': ['Manutenção'], 'MNT-Corretiva': ['Manutenção'], 'Limpeza': ['Limpeza'], 'Visita': ['Proprietário'],
-  'Housi': ['Sem classificação'], 'Sem classificação': ['Sem classificação'],
+  'Housi': ['Sem classificação'], 'Locação longa': ['Locação longa'], 'Sem classificação': ['Sem classificação'],
 };
 
 export const aguardaProprietario = nota => /aguardando (o )?propriet/.test(nrm(nota));

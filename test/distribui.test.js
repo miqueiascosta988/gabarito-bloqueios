@@ -83,3 +83,14 @@ test('aguardando proprietário também vai para a aba Proprietário', async () =
   assert.equal(aguardaProprietario('SEM ENERGIA – AGUARDANDO PROPRIETÁRIO (religação) – SEM DATA'), true);
   assert.equal(aguardaProprietario('VISITA PROP.'), false);
 });
+
+test('moradia/mensalista/locação vão para Locação longa; hóspede-proprietário vai para Proprietário', async () => {
+  const { segmento, ABAS } = await import('../src/distribui.js');
+  assert.equal(segmento('NOVO MENSALISTA', 'Other').seg, 'Locação longa');
+  assert.equal(segmento('UNIDADE SEM MOBÍLIA - SOMENTE LOCAÇÃO', 'Do not sell').seg, 'Locação longa');
+  assert.equal(segmento('UNIDADE SEM MOBILIA - APENAS LONG STAYS', 'Do not sell').seg, 'Locação longa');
+  assert.equal(segmento('CÍCERO', 'Do not sell').seg, 'Locação longa');
+  assert.equal(segmento('SEM MOBILIA', 'Maintenance').seg, 'MNT-Corretiva');
+  assert.deepEqual(ABAS[segmento('HÓSPEDE - PROPRIETÁRIO', 'Owner block').seg], ['Proprietário']);
+  assert.equal(segmento('LIMPEZA - Hospede realocado', 'Cleaning').seg, 'Reservas');
+});
