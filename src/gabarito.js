@@ -6,6 +6,9 @@ export const I = Object.fromEntries(HEAD.map((h, i) => [h, i]));
 export const nrm = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 // Bloqueios de parceiro (vabimob, na nota ou em quem criou) nunca são alterados nem cobrados
 export const intocavel = (nota, por) => /vabimob/i.test(`${nota || ''} ${por || ''}`);
+// Cleaning no último dia (dedetização, vazamento/goteira, higienização, pintura): o pedaço Cleaning é proposital
+export const KW_ULTIMO_DIA = ['dedetiza', 'barata', 'vazament', 'goteira', 'higieniz', 'pintura'];
+export const ehUltimoDia = nota => { const n = nrm(nota); return KW_ULTIMO_DIA.some(k => n.includes(k)); };
 const lista = s => String(s ?? '').split(';').map(x => nrm(x).trim()).filter(Boolean);
 
 // Regras: Prioridade | Palavra-chave | Exceções | Categoria | Motivo (EN) | Motivo (PT) | Mín. noites | Ativa | Observação
@@ -43,6 +46,7 @@ export function montaBase({ blocks, naoLidos, regras, atual, hoje, agora }) {
     else if (intocavel(b.nota, b.por)) st = 'Parceiro (vabimob) – não alterar';
     else if (!alvo) st = b.mot ? (temNota ? 'Sem regra – conferir' : 'Sem nota – conferir') : (temNota ? 'Preencher – sem regra e sem motivo' : 'Preencher – sem nota e sem motivo');
     else if (alvo === b.mot) st = 'OK';
+    else if (b.mot === 'Cleaning' && !manual && ehUltimoDia(b.nota)) st = 'OK – último dia como Cleaning';
     else if (b.a !== 'Sim') st = 'Listing inativo – não alterado';
     else { st = 'Divergente'; acoes.push({ id: b.id, lid: b.lid, un: b.un, ini: b.ini, fim: b.fim, nota: b.herdado ? (b.notaOrig || '') : b.nota, de: b.mot, para: alvo, origem: manual ? 'manual' : 'regra ' + rg.p }); }
     const g = k => (p ? p[I[k]] : '');

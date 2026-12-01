@@ -5,6 +5,7 @@ import { HEAD, lerRegras, montaBase, aplicaResultados, resumo } from './gabarito
 import { corrigir } from './corrigir.js';
 import { sincronizaVF } from './vf.js';
 import { leOficial, sincronizaMae } from './regras-oficial.js';
+import { planejaUltimoDia, aplicaUltimoDia } from './ultimo-dia.js';
 
 const t0 = Date.now();
 const log = (...a) => console.log(`[${((Date.now() - t0) / 1000).toFixed(0).padStart(4)}s]`, ...a);
@@ -61,6 +62,14 @@ try {
     { range: 'Painel!B4:B5', values: [[`${agora} · modo ${modo} · ${g.calls} chamadas Guesty · ${Math.round((Date.now() - t0) / 1000)}s`], [txt]] },
   ]);
   log('OK · ' + txt);
+
+  // 5b) Cleaning no último dia (começa em SIMULAÇÃO; ULTIMO_DIA_MODO=AUTOMÁTICO aplica na Guesty)
+  try {
+    const modoUD = (process.env.ULTIMO_DIA_MODO || 'SIMULAÇÃO').trim().toUpperCase();
+    const ud = await aplicaUltimoDia(g, planejaUltimoDia(rows, hoje), modoUD, log);
+    const lista = ud.map(x => `${x.un} ${x.fim.slice(8, 10)}/${x.fim.slice(5, 7)} (${x.st})`).join(' · ');
+    await sh.escrever(P, [{ range: "'Tratativas'!A20:B20", values: [['Cleaning no último dia – último resultado', `${agoraSP()} · modo ${modoUD} · ${ud.length} bloqueio(s)${lista ? ': ' + lista : ''}`]] }]);
+  } catch (e) { log('⚠️ Cleaning no último dia falhou: ' + e.message); }
 
   // 6) Opcional (VF_JUNTO=sim): alimenta a VF na mesma execução. No agendamento, a VF roda separada às 10h (src/vf-run.js).
   if (CFG.vfPlanilha && CFG.vfJunto) {
