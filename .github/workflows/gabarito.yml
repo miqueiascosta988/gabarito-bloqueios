@@ -36,6 +36,8 @@ jobs:
       SLACK_SIMULAR: ${{ (inputs.etapa == 'slack (simular)' || inputs.etapa == 'tratativas (simular)' || inputs.etapa == 'gov (simular)') && 'sim' || '' }}
       MAKE_WEBHOOK_SLACK: ${{ secrets.MAKE_WEBHOOK_SLACK }}
       PIPEFY_TOKEN: ${{ secrets.PIPEFY_TOKEN }}
+      ULTIMO_DIA_MODO: ${{ vars.ULTIMO_DIA_MODO }}
+      REGRAS_OFICIAL_ID: ${{ vars.REGRAS_OFICIAL_ID }}
       DIAG_UNIDADES: ${{ vars.DIAG_UNIDADES }}
       MODO_FORCADO: ${{ inputs.modo }}
       ETAPA: ${{ github.event_name == 'schedule' && (github.event.schedule == '0 14 * * *' && 'slack' || (github.event.schedule == '0 13 * * *' && 'vf' || 'gabarito')) || inputs.etapa }}
