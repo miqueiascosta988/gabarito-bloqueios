@@ -86,6 +86,12 @@ export function planejaVF({ gab, vf, regras, limiteLinhas = 1500 }) {
 }
 
 export async function sincronizaVF(sh, vfId, gab, log = console.log) {
+  // Regras centralizadas: a VF usa a mesma planilha oficial da mãe (se a oficial falhar, segue com a aba Regras atual da VF)
+  if (!/^(sim|true|1)$/i.test(process.env.REGRAS_SEM_SYNC || '')) {
+    try { const { leOficial, sincronizaMae } = await import('./regras-oficial.js');
+      await sincronizaMae(sh, vfId, await leOficial(sh, (process.env.REGRAS_OFICIAL_ID || '').trim() || undefined), m => log('VF › ' + m)); }
+    catch (e) { log(`⚠️ VF: Regras oficial não sincronizada (${e.message}) — usando a aba Regras atual da VF`); }
+  }
   const [vf, regrasRaw] = (await sh.api.spreadsheets.values.batchGet({ spreadsheetId: vfId, ranges: ['Bloqueios!A2:Y', 'Regras!A2:I'], valueRenderOption: 'UNFORMATTED_VALUE' }))
     .data.valueRanges.map(v => v.values || []);
   const regras = regrasVF(regrasRaw);

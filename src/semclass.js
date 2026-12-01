@@ -47,10 +47,30 @@ export function sugereMotivo(nota) {
 export function mensagemPessoa(itens, lembrete = false) {
   return [lembrete ? `:bell: Lembrete semanal: ${itens.length > 1 ? 'estes bloqueios continuam' : 'este bloqueio continua'} sem classificação na Guesty. Pode ajustar?` : `Oi! :wave: Sou o robô de bloqueios da 360. Encontrei ${itens.length > 1 ? `${itens.length} bloqueios criados por você na Guesty que precisam` : 'um bloqueio criado por você na Guesty que precisa'} de ajuste — pode me dizer o que houve e corrigir a nota/motivo?`,
 
-    ...itens.map(b => { const m = sugereMotivo(b.nota); return `• *${b.un}* · ${br(b.ini)}–${br(b.fim)} · nota: "${b.nota || '—'}" → _${b.problema}_\n   :point_right: ${m ? `Sugestão: motivo *${m}*` : 'Sugestão: preencher a nota dizendo o motivo do bloqueio'}`; }),
+    ...itens.map(b => {
+      if (b.opcoes) return `• *${b.un}* · ${br(b.ini)}–${br(b.fim)} · nota: "${b.nota || '—'}" → _${b.problema}_\n   :point_right: Reescreva a nota em um destes formatos (o robô ajusta o motivo sozinho depois): ${b.opcoes.length ? b.opcoes.map(o => '`' + o + '`').join(' ou ') : '`CATEGORIA – DETALHE – ATÉ DD/MM`'}`;
+      const m = sugereMotivo(b.nota); return `• *${b.un}* · ${br(b.ini)}–${br(b.fim)} · nota: "${b.nota || '—'}" → _${b.problema}_\n   :point_right: ${m ? `Sugestão: motivo *${m}*` : 'Sugestão: preencher a nota dizendo o motivo do bloqueio'}`; }),
     'Motivos válidos: Saída (distrato), Integração (implantação), Problemas de manutenção, Fora de serviço, Limpeza, Bloqueio do proprietário, Não vender, Outro (hóspede/reserva). Obrigado!'].join('\n');
 }
 export function mensagemCanal(itens) {
   return [`:mag: *Bloqueios sem classificação para triagem* (criados por sistema ou sem mensagem privada) — ${itens.length}:`,
     ...itens.map(b => `• *${b.un}* · ${br(b.ini)}–${br(b.fim)} · "${b.nota || '—'}" → _${b.problema}_ (${b.por || '?'})`)].join('\n');
+}
+
+// Bloqueios ativos com nota ambígua (regra AMBÍGUA da planilha oficial), criados por pessoas → mesma fila da mensagem privada
+// base = aba Bloqueios da mãe (com cabeçalho); detecta = notaAmbigua já ligada às regras ambíguas
+export function pendenciasAmbiguas(base, detecta, hoje, excluir = []) {
+  const h = (base[0] || []).map(x => String(x).trim()), c = n => h.indexOf(n), ex = new Set(excluir.map(e => e.trim().toLowerCase()));
+  const [ID, UN, INI, FIM, NOTA, ST, POR] = ['Block ID', 'Unidade', 'Início', 'Última noite', 'Nota (Guesty)', 'Status', 'Criado por'].map(c);
+  const REGRA = Math.max(c('Regra (prioridade)'), c('Regra nº'));   // outra regra já classificou → não cobra
+  const out = [];
+  for (const r of base.slice(1)) {
+    if (!r[ID] || /encerr|removid/i.test(String(r[ST] || '')) || String(r[FIM] || '') < hoje) continue;
+    if (REGRA >= 0 && String(r[REGRA] ?? '').trim()) continue;
+    const a = detecta(String(r[NOTA] || '')); if (!a) continue;
+    const por = String(r[POR] || '').trim().toLowerCase();
+    out.push({ id: r[ID], un: r[UN], ini: String(r[INI] || ''), fim: String(r[FIM] || ''), nota: String(r[NOTA] || '').replace(/\s+/g, ' ').slice(0, 60), mot: '',
+      problema: `nota ambígua ("${a.kw}") — não dá para saber o motivo`, opcoes: a.opcoes, por, humano: /@360suites\.com\.br$/.test(por) && !ex.has(por) });
+  }
+  return out;
 }

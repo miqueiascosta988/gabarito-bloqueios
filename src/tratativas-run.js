@@ -6,7 +6,8 @@ import { CFG, hojeSP, agoraSP, addDia } from './config.js';
 import { criaSheets } from './sheets.js';
 import { criaGuesty } from './guesty.js';
 import { postaSlack, dmPorEmail } from './slack.js';
-import { pendencias, mensagemPessoa, mensagemCanal } from './semclass.js';
+import { pendencias, pendenciasAmbiguas, mensagemPessoa, mensagemCanal } from './semclass.js';
+import { leOficial, notaAmbigua } from './regras-oficial.js';
 import { analisa, mensagem as msgMnt } from './manutencao.js';
 import { bloqueioSobreReserva, reservasSobrepostas, mensagem as msgRes, chavesReservas } from './reservas.js';
 import { offboardedAtivos, paraInativar, mensagem, chaves, sobrepoe, curta } from './tratativas.js';
@@ -153,7 +154,15 @@ try {
   // ---------- Sem classificação: mensagem privada para quem criou (só bloqueios ainda não perguntados)
   const POR_TIPO = POR_TIPO_ID;
   const [abaSC] = await sh.ler(POR_TIPO, ["'Sem classificação'!A5:Q"]);
-  const pend = pendencias(abaSC, env('DM_EXCLUIR', 'vitor@360suites.com.br').split(',')), antesS = new Set(JSON.parse((estS[0] || [])[0] || '[]'));
+  const EXCLUIR = env('DM_EXCLUIR', 'vitor@360suites.com.br').split(',');
+  const pend = pendencias(abaSC, EXCLUIR);
+  // notas ambíguas (regras AMBÍGUA da planilha oficial): cobra quem criou, sugerindo a nota padronizada
+  try {
+    const { ambiguas } = await leOficial(sh, env('REGRAS_OFICIAL_ID', undefined));
+    const ja = new Set(pend.map(b => b.id)), amb = pendenciasAmbiguas(base, n => notaAmbigua(n, ambiguas), hoje, EXCLUIR).filter(b => !ja.has(b.id));
+    pend.push(...amb); log(`Notas ambíguas: ${amb.length}`);
+  } catch (e) { log(`⚠️ Notas ambíguas não verificadas: ${e.message}`); }
+  const antesS = new Set(JSON.parse((estS[0] || [])[0] || '[]'));
   // lembrete: segunda-feira e no máximo 1 por semana (B16 guarda a data do último envio de mensagens privadas)
   const ultimoEnvio = String((ultLemb[0] || [])[0] || '');
   const segundaS = new Date(hoje + 'T12:00:00Z').getUTCDay() === 1 && !(ultimoEnvio > addDia(hoje, -6));

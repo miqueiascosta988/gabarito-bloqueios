@@ -4,6 +4,7 @@ import { criaGuesty, listaListings, lerBloqueios, herdaDivididos } from './guest
 import { HEAD, lerRegras, montaBase, aplicaResultados, resumo } from './gabarito.js';
 import { corrigir } from './corrigir.js';
 import { sincronizaVF } from './vf.js';
+import { leOficial, sincronizaMae } from './regras-oficial.js';
 
 const t0 = Date.now();
 const log = (...a) => console.log(`[${((Date.now() - t0) / 1000).toFixed(0).padStart(4)}s]`, ...a);
@@ -28,6 +29,12 @@ try {
   const { blocks, naoLidos } = await lerBloqueios(g, listings, addDia(hoje, -CFG.diasAntes), addDia(hoje, CFG.diasDepois), CFG.listingsPorChamada, log);
   await herdaDivididos(g, blocks, log);
   log(`${blocks.length} bloqueios manuais lidos · ${naoLidos.length} listings não lidos`);
+
+  // 2b) Regras: a planilha oficial manda; a aba Regras da mãe é uma cópia (se a oficial falhar, segue com a cópia atual)
+  if (!/^(sim|true|1)$/i.test(process.env.REGRAS_SEM_SYNC || '')) {
+    try { await sincronizaMae(sh, P, await leOficial(sh, (process.env.REGRAS_OFICIAL_ID || '').trim() || undefined), log); }
+    catch (e) { log(`⚠️ Regras oficial não sincronizada (${e.message}) — usando a aba Regras atual da mãe`); }
+  }
 
   // 3) Leitura FRESCA da planilha (depois da Guesty, para não perder edições feitas durante a execução)
   const [regrasRaw, atual, painel, logCol] = await sh.ler(P, ['Regras!A2:I', 'Bloqueios!A1:Z', 'Painel!B3', 'Log!A:A']);
