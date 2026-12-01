@@ -4,6 +4,8 @@ import { addDia } from './config.js';
 export const HEAD = ['Block ID', 'Listing ID', 'Unidade', 'Prédio (tag)', 'Housi', 'Listing ativo', 'Início', 'Última noite', 'Checkout', 'Noites', 'Nota (Guesty)', 'Motivo atual (EN)', 'Categoria', 'Palavra-chave encontrada', 'Regra (prioridade)', 'Motivo pela regra (EN)', 'MOTIVO A APLICAR (preencher)', 'Status', 'Última ação', 'Data da última ação', 'Criado por', 'Criado em', 'Primeira leitura', 'Última leitura', 'Observações'];
 export const I = Object.fromEntries(HEAD.map((h, i) => [h, i]));
 export const nrm = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+// Bloqueios de parceiro (vabimob, na nota ou em quem criou) nunca são alterados nem cobrados
+export const intocavel = (nota, por) => /vabimob/i.test(`${nota || ''} ${por || ''}`);
 const lista = s => String(s ?? '').split(';').map(x => nrm(x).trim()).filter(Boolean);
 
 // Regras: Prioridade | Palavra-chave | Exceções | Categoria | Motivo (EN) | Motivo (PT) | Mín. noites | Ativa | Observação
@@ -38,6 +40,7 @@ export function montaBase({ blocks, naoLidos, regras, atual, hoje, agora }) {
     const temNota = String(b.nota).trim() !== '';
     let st;
     if (checkout <= hoje) st = 'Encerrado';
+    else if (intocavel(b.nota, b.por)) st = 'Parceiro (vabimob) – não alterar';
     else if (!alvo) st = b.mot ? (temNota ? 'Sem regra – conferir' : 'Sem nota – conferir') : (temNota ? 'Preencher – sem regra e sem motivo' : 'Preencher – sem nota e sem motivo');
     else if (alvo === b.mot) st = 'OK';
     else if (b.a !== 'Sim') st = 'Listing inativo – não alterado';

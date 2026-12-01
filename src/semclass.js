@@ -1,4 +1,5 @@
 import { segmento } from './distribui.js';
+import { intocavel } from './gabarito.js';
 // Aba Sem classificação: bloqueio sem motivo, sem nota ou com motivo divergente da nota -> mensagem privada para quem criou.
 
 const br = d => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(2, 4)}`;
@@ -14,6 +15,7 @@ export function pendencias(linhas, excluir = []) {
   const ex = new Set(excluir.map(e => e.trim().toLowerCase()).filter(Boolean)), out = [];
   for (const r of linhas) {
     if (!/^[0-9a-f]{24}$/i.test(String(r[0] || ''))) continue;   // pula títulos de seção
+    if (intocavel(r[6], r[7])) continue;                         // parceiro vabimob: nunca cobrar
     const st = String(r[10] || ''), nota = String(r[6] || '');
     const problema = (PROBLEMA.find(([re]) => re.test(st)) || [])[1] || (nota.trim() ? 'nota sem palavra-chave de nenhum motivo' : 'bloqueio sem nota');
     const por = String(r[7] || '').trim().toLowerCase();
@@ -67,6 +69,7 @@ export function pendenciasAmbiguas(base, detecta, hoje, excluir = []) {
   for (const r of base.slice(1)) {
     if (!r[ID] || /encerr|removid/i.test(String(r[ST] || '')) || String(r[FIM] || '') < hoje) continue;
     if (REGRA >= 0 && String(r[REGRA] ?? '').trim()) continue;
+    if (intocavel(r[NOTA], r[POR])) continue;
     const a = detecta(String(r[NOTA] || '')); if (!a) continue;
     const por = String(r[POR] || '').trim().toLowerCase();
     out.push({ id: r[ID], un: r[UN], ini: String(r[INI] || ''), fim: String(r[FIM] || ''), nota: String(r[NOTA] || '').replace(/\s+/g, ' ').slice(0, 60), mot: '',

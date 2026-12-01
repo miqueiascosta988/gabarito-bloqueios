@@ -56,3 +56,13 @@ test('a VF lê a cópia da oficial do mesmo jeito (só SIM na coluna H)', async 
   assert.deepEqual(r.map(x => x.p), [1100, 1101]);              // ambígua e desativada ficam de fora
   assert.equal(r[0].min, 31);
 });
+
+test('vabimob nunca é alterado nem cobrado', async () => {
+  const { intocavel, montaBase, HEAD, lerRegras } = await import('../src/gabarito.js');
+  assert.ok(intocavel('79736062 - IP23 - partner.vabimob.gabi -', 'make.com'));
+  const regras = lerRegras(converteOficial(OF).mae);
+  const b = { id: 'x'.repeat(24), lid: 'L', un: 'IP23', tag: '', h: '', a: 'Sim', ini: '2026-12-19', fim: '2026-12-22', nota: 'reforma partner.vabimob.gabi', mot: 'Do not sell', por: 'make.com', em: '' };
+  const { acoes, rows } = montaBase({ blocks: [b], naoLidos: [], regras, atual: [HEAD], hoje: '2026-12-01', agora: 'x' });
+  assert.equal(acoes.length, 0);
+  assert.match(rows[0][HEAD.indexOf('Status')], /vabimob/);
+});
