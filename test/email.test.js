@@ -22,3 +22,10 @@ test('e-mail: só operacionais, exclui Housi, Op. Própria e distrato', () => {
   assert.equal(m.n.liberados, 1);
   assert.ok(!m.html.includes('AB103'));
 });
+
+test('e-mail não revisado leva aviso no topo e no assunto', () => {
+  const m = montaEmail({ rows: [] }, { hoje: '2026-12-02', logoUrl: 'x', teste: false, revisado: false });
+  assert.match(m.assunto, /· não revisado ·/);
+  assert.match(m.html, /Não revisado hoje/);
+  assert.ok(!montaEmail({ rows: [] }, { hoje: '2026-12-02', logoUrl: 'x', teste: false }).html.includes('Não revisado hoje'));
+});

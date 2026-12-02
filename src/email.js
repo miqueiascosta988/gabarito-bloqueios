@@ -59,7 +59,7 @@ function lista(rs) {
   return tabela(['Unidade', 'Período', 'Time', 'Nota', 'Criado por'], rs.map(r => `<tr>${td(`<b>${e(r.un)}</b>`)}${td(`${br(r.ini)} → ${br(r.fim)}`, 'white-space:nowrap')}${td(e(r.time) + (r.apoio ? `<br><span style="font-size:11px;color:${C}">+ ${e(r.apoio)}</span>` : ''))}${td(r.nota ? e(r.nota.slice(0, 80)) : `<i style="color:${M}">sem nota</i>`)}${td(e(nome(r.por)))}</tr>`).join(''));
 }
 
-export function montaEmail({ rows }, { hoje, logoUrl, painelUrl, teste = true, geradoEm = '' }) {
+export function montaEmail({ rows }, { hoje, logoUrl, painelUrl, teste = true, revisado = true, geradoEm = '' }) {
   const at = rows.filter(r => r.ativoHoje), am = rows.filter(r => r.ativoAmanha);
   const by = s => rows.filter(r => r.sit === s);
   const lib = by('Libera hoje'), ent = by('Entra hoje'), entA = by('Entra amanhã'), p7 = by('Próximos 7 dias');
@@ -82,6 +82,7 @@ export function montaEmail({ rows }, { hoje, logoUrl, painelUrl, teste = true, g
   <td valign="middle" align="right" style="font-size:12px;color:${C};line-height:1.5">${teste ? `<span style="color:${M};font-weight:600">TESTE</span> · ` : ''}uso interno<br>${e(dia)}</td>
 </tr></table></td></tr>
 <tr><td style="padding:0 28px"><div style="height:3px;background:${M};line-height:3px;font-size:0">&nbsp;</div></td></tr>
+${revisado ? '' : `<tr><td style="padding:14px 28px 0"><div style="border:1px solid ${M};border-radius:6px;padding:10px 12px;font-size:13px;color:${D}"><b style="color:${M}">Não revisado hoje.</b> Números gerados automaticamente, ainda sem a revisão de Relacionamento com Proprietário.</div></td></tr>`}
 <tr><td style="padding:18px 28px 0"><div style="font-size:22px;font-weight:600;color:${D}">${titulo}</div>
 <div style="font-size:13px;color:${C};padding-top:4px">Problemas operacionais (manutenção, limpeza, reservas, proprietário). Fora: distrato, implantação, locação longa, Housi e Operação Própria/Vabimob.</div></td></tr>
 <tr><td style="padding:18px 28px 0"><table width="100%" cellpadding="0" cellspacing="0" style="border:1px solid ${LINHA};border-radius:8px;border-collapse:separate"><tr>
@@ -97,5 +98,5 @@ ${sec('Abertos há mais tempo', antigos.length ? tabela(['Unidade', 'Em aberto',
 ${painelUrl ? `<tr><td style="padding:24px 28px 0"><a href="${e(painelUrl)}" style="color:${M};font-size:13px;font-weight:600;text-decoration:none">Abrir o painel na planilha →</a></td></tr>` : ''}
 <tr><td style="padding:28px 28px 8px"><div style="border-top:1px solid ${LINHA};padding-top:12px;font-size:11px;color:${C};line-height:1.5">Gerado automaticamente${geradoEm ? ' em ' + e(geradoEm) : ''} a partir da planilha de bloqueios (VF). Os avisos detalhados continuam no Slack de cada time.<br>360 Suítes · Relacionamento com Proprietário</div></td></tr>
 </table></td></tr></table></body></html>`;
-  return { assunto: `${teste ? '[TESTE] ' : ''}${titulo} · ${at.length} ativos`, html, n: { ativos: at.length, liberados: lib.length, entram: ent.length, amanha: am.length, pendencias: pend.length } };
+  return { assunto: `${teste ? '[TESTE] ' : ''}${titulo}${revisado ? '' : ' · não revisado'} · ${at.length} ativos`, html, n: { ativos: at.length, liberados: lib.length, entram: ent.length, amanha: am.length, pendencias: pend.length } };
 }

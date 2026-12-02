@@ -9,7 +9,10 @@ const lista = s => s.split(/[;,\s]+/).map(x => x.trim()).filter(x => /^[^@\s]+@[
 const oficial = env('EMAIL_MODO').toUpperCase() === 'OFICIAL';
 const to = oficial ? lista(env('EMAIL_PARA')) : lista(env('EMAIL_TESTE', 'miqueias.costa@360suites.com.br'));
 const cc = oficial ? lista(env('EMAIL_CC')) : [];
-const hook = env('MAKE_WEBHOOK_EMAIL'), simular = env('EMAIL_SIMULAR') === 'sim';
+const hook = env('MAKE_WEBHOOK_EMAIL'), simular = env('EMAIL_SIMULAR') === 'sim', forcar = env('EMAIL_FORCAR') === 'sim';
+const REV = env('REVISAO_PLANILHA_ID', '1b3sgaZ1jLHoa8_0XGLi9gsmHkAGDsIgeWwIZPnlQ3q8');
+// D1 pode vir como 2026-12-02 ou 02/12/2026
+const isoDe = s => { const t = String(s || '').trim(); const m = t.match(/^(\d{2})\/(\d{2})\/(\d{4})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : t.slice(0, 10); };
 
 try {
   if (!to.length) throw new Error(oficial ? 'EMAIL_PARA vazio no modo OFICIAL' : 'EMAIL_TESTE vazio');
@@ -17,8 +20,16 @@ try {
   const sh = await criaSheets();
   const [vf] = await sh.ler(CFG.vfPlanilha, ['Bloqueios!A1:AW']);
   if ((vf || []).length < 2) throw new Error('Aba Bloqueios da VF vazia');
-  const hoje = hojeSP(), base = montaLinhas(vf, hoje);
-  const { assunto, html, n } = montaEmail(base, { hoje, teste: !oficial, geradoEm: agoraSP(),
+  const hoje = hojeSP(), base = montaLinhas(vf, hoje), dm = `${hoje.slice(8, 10)}/${hoje.slice(5, 7)}/${hoje.slice(0, 4)}`;
+  const modo = oficial ? 'oficial' : 'teste';
+  // Revisão: B1 = OK e D1 = hoje → e-mail revisado. F1 = marca de envio (evita e-mail em dobro com o Make reserva).
+  let rev = [];
+  try { [rev] = await sh.ler(REV, ['Revisão!A1:F1']); rev = (rev || [])[0] || []; }
+  catch (e) { console.warn('Não li a planilha de revisão (compartilhe com a conta de serviço):', String(e.message || e).slice(0, 150)); }
+  const revisado = String(rev[1] || '').trim().toUpperCase() === 'OK' && isoDe(rev[3]) === hoje;
+  const marca = String(rev[5] || '');
+  if (!forcar && marca.includes(dm) && marca.includes(modo)) { console.log(`E-mail ${modo} de hoje já enviado (${marca}) → nada a fazer.`); process.exit(0); }
+  const { assunto, html, n } = montaEmail(base, { hoje, teste: !oficial, revisado, geradoEm: agoraSP(),
     logoUrl: env('EMAIL_LOGO_URL', 'https://raw.githubusercontent.com/miqueiascosta988/gabarito-bloqueios/main/assets/logo-360.png'),
     painelUrl: 'https://docs.google.com/spreadsheets/d/1D2NTisJXnlwv7ywgcXPu8kKEnbqwPLVc9jttEuqsF88/edit#gid=70001' });
   console.log(`E-mail ${oficial ? 'OFICIAL' : 'TESTE'}: ${assunto}`, n, 'excluídos', base.excl, `para ${to.length}, cc ${cc.length}`);
@@ -26,7 +37,9 @@ try {
   const r = await fetch(hook, { method: 'POST', headers: { 'Content-Type': 'application/json; charset=utf-8' },
     body: JSON.stringify({ to, cc, subject: assunto, html }) });
   if (!r.ok) throw new Error(`Webhook respondeu ${r.status}: ${(await r.text()).slice(0, 200)}`);
-  console.log('Enviado ao Make.');
+  console.log(`Enviado ao Make (${revisado ? 'revisado' : 'NÃO revisado'}).`);
+  try { await sh.escrever(REV, [{ range: 'Revisão!F1', values: [[`${modo} enviado em ${agoraSP().replace(/^(\d{4})-(\d{2})-(\d{2})/, '$3/$2/$1')} · ${revisado ? 'revisado' : 'não revisado'}`]] }]); }
+  catch (e) { console.warn('Não gravei a marca de envio em Revisão!F1:', String(e.message || e).slice(0, 150)); }
 } catch (e) {
   console.error(e);
   process.exit(1);
