@@ -6,7 +6,7 @@ on:
       etapa:
         description: 'O que rodar'
         type: choice
-        options: ['gabarito', 'vf', 'gabarito + vf', 'gov', 'gov (simular)', 'slack', 'slack (simular)', 'tratativas', 'tratativas (simular)', 'email', 'email (simular)']
+        options: ['gabarito', 'vf', 'gabarito + vf', 'gov', 'gov (simular)', 'slack', 'slack (simular)', 'tratativas', 'tratativas (simular)', 'email', 'email (simular)', 'respostas']
         default: 'gabarito'
       modo:
         description: 'Forçar modo (vazio = usa Painel!B3)'
@@ -73,3 +73,7 @@ jobs:
       - name: E-mail diário (operacional)
         if: startsWith(env.ETAPA, 'email')
         run: node src/email-run.js
+      - name: Respostas às cobranças (Slack → planilha de revisão)
+        if: startsWith(env.ETAPA, 'tratativas') || env.ETAPA == 'respostas'
+        continue-on-error: true
+        run: node src/respostas-run.js
