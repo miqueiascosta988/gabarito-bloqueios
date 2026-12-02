@@ -6,7 +6,7 @@ on:
       etapa:
         description: 'O que rodar'
         type: choice
-        options: ['gabarito', 'vf', 'gabarito + vf', 'gov', 'gov (simular)', 'slack', 'slack (simular)', 'tratativas', 'tratativas (simular)']
+        options: ['gabarito', 'vf', 'gabarito + vf', 'gov', 'gov (simular)', 'slack', 'slack (simular)', 'tratativas', 'tratativas (simular)', 'email', 'email (simular)']
         default: 'gabarito'
       modo:
         description: 'Forçar modo (vazio = usa Painel!B3)'
@@ -38,6 +38,12 @@ jobs:
       PIPEFY_TOKEN: ${{ secrets.PIPEFY_TOKEN }}
       ULTIMO_DIA_MODO: ${{ vars.ULTIMO_DIA_MODO }}
       REGRAS_OFICIAL_ID: ${{ vars.REGRAS_OFICIAL_ID }}
+      MAKE_WEBHOOK_EMAIL: ${{ secrets.MAKE_WEBHOOK_EMAIL }}
+      EMAIL_MODO: ${{ vars.EMAIL_MODO }}
+      EMAIL_PARA: ${{ vars.EMAIL_PARA }}
+      EMAIL_CC: ${{ vars.EMAIL_CC }}
+      EMAIL_TESTE: ${{ vars.EMAIL_TESTE }}
+      EMAIL_SIMULAR: ${{ inputs.etapa == 'email (simular)' && 'sim' || '' }}
       DIAG_UNIDADES: ${{ vars.DIAG_UNIDADES }}
       MODO_FORCADO: ${{ inputs.modo }}
       ETAPA: ${{ github.event_name == 'schedule' && (github.event.schedule == '0 14 * * *' && 'slack' || (github.event.schedule == '0 13 * * *' && 'vf' || 'gabarito')) || inputs.etapa }}
@@ -64,3 +70,6 @@ jobs:
       - name: Tratativas (Distrato)
         if: startsWith(env.ETAPA, 'tratativas')
         run: node src/tratativas-run.js
+      - name: E-mail diário (operacional)
+        if: startsWith(env.ETAPA, 'email')
+        run: node src/email-run.js
