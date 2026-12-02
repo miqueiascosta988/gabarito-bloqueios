@@ -68,6 +68,7 @@ export function segmento(nota, motivo) {
   return { seg: 'Sem classificação', porque: 'sem palavra-chave' };
 }
 
+export const opPropria = (un, predio, txt = '') => /^(SI|IP|RC)\d/i.test(String(un || '').trim()) || /^\s*(SI|IP|RC)\s*-/i.test(String(predio || '')) || /vabimob/i.test(txt);
 export function nicknameValido(n) {
   const s = String(n || '').trim(), u = s.toUpperCase();
   if (/\bVIRT(UAL)?\b|^VIRT/.test(u)) return false;     // unidades virtuais não são físicas
@@ -79,13 +80,13 @@ export function nicknameValido(n) {
 }
 
 // linhas = valores da VF (Bloqueios!A2:AU, formatados). Colunas como no QUERY antigo das abas:
-const C = { id: 0, ativo: 5, un: 2, predio: 3, ini: 6, fim: 7, noites: 9, nota: 10, motivo: 11, status: 17, por: 20, em: 21, tipo: 32, situacao: 27, time: 35, alerta: 42, sev: 43, trat: 46 };
+const C = { id: 0, housi: 4, ativo: 5, un: 2, predio: 3, ini: 6, fim: 7, noites: 9, nota: 10, motivo: 11, status: 17, por: 20, em: 21, tipo: 32, situacao: 27, time: 35, alerta: 42, sev: 43, trat: 46 };
 export const HEAD = ['Block ID', 'Unidade', 'Prédio (tag)', 'Início', 'Última noite', 'Noites', 'Nota (Guesty)', 'Criado por', 'Criado em', 'Tipo interno', 'Status',
   'Situação temporal', 'Time responsável', 'Alerta', 'Severidade', 'Status do tratamento', 'Segmento'];
 
 export function distribui({ linhas, hoje, diasAntes = 3 }) {
   const limite = addDia(hoje, diasAntes), d = v => String(v ?? '').trim().slice(0, 10);
-  const cont = { total: 0, foraGov: 0, removido: 0, fimPassado: 0, inicioFuturo: 0, inativo: 0, nickname: 0, mantidos: 0 }, porAba = {}, porSeg = {};
+  const cont = { total: 0, housi: 0, opPropria: 0, foraGov: 0, removido: 0, fimPassado: 0, inicioFuturo: 0, inativo: 0, nickname: 0, mantidos: 0 }, porAba = {}, porSeg = {};
   for (const r of linhas) {
     if (!r || !r[C.id]) continue;
     cont.total++;
@@ -99,6 +100,9 @@ export function distribui({ linhas, hoje, diasAntes = 3 }) {
     // listing desativado na Guesty = unidade fora da operação (distrato já concluído): não é trabalho de nenhum time
     if (String(r[C.ativo]).trim().toLowerCase().startsWith('n')) { cont.inativo++; continue; }
     if (!nicknameValido(r[C.un])) { cont.nickname++; continue; }
+    // fora do escopo 360: Housi (coluna Housi ou tag) e Operação Própria/Vabimob (prédios SI, IP, RC)
+    if (String(r[C.housi]).trim() === 'Sim' || /housi/i.test(String(r[C.predio]))) { cont.housi++; continue; }
+    if (opPropria(r[C.un], r[C.predio], `${r[C.nota]} ${r[C.por]}`)) { cont.opPropria++; continue; }
     cont.mantidos++;
     porSeg[seg] = (porSeg[seg] || 0) + 1;
     const sit = ini > hoje ? 'Começa em breve' : 'Em curso';
@@ -138,9 +142,9 @@ export async function distribuiPorTipo(sh, vfId, porTipoId, hoje, agora, log = c
   const data = TODAS_ABAS.map(a => ({ range: `'${a}'!A4`, values: secoes(porAba[a] || [], a) }));
   data.push({ range: 'Resumo!D4', values: [
     ['Auditoria da distribuição', ''], ['Atualizado em', agora], ['Registros na VF', cont.total], ['Descartados: removido da Guesty / encerrado', cont.removido], ['Descartados: fim antes de hoje', cont.fimPassado],
-    ['Descartados: início depois de 3 dias (exceto distrato)', cont.inicioFuturo], ['Descartados: listing inativo na Guesty', cont.inativo], ['Descartados: nickname', cont.nickname], ['Fora da aba Limpeza: prédios que o GOV não atende (IP, RC, SI)', cont.foraGov], ['Mantidos', cont.mantidos], ['', ''],
+    ['Descartados: início depois de 3 dias (exceto distrato)', cont.inicioFuturo], ['Descartados: listing inativo na Guesty', cont.inativo], ['Descartados: nickname', cont.nickname], ['Descartados: Housi', cont.housi], ['Descartados: Operação Própria/Vabimob (SI, IP, RC)', cont.opPropria], ['Fora da aba Limpeza: prédios que o GOV não atende (IP, RC, SI)', cont.foraGov], ['Mantidos', cont.mantidos], ['', ''],
     ['Segmento', 'Bloqueios'], ...Object.entries(porSeg).sort((a, b) => b[1] - a[1])] });
   await sh.escrever(porTipoId, data);
-  const txt = `Times: ${cont.mantidos} de ${cont.total} mantidos (removidos ${cont.removido}, fim passado ${cont.fimPassado}, início futuro ${cont.inicioFuturo}, inativos ${cont.inativo}, nickname ${cont.nickname})`;
+  const txt = `Times: ${cont.mantidos} de ${cont.total} mantidos (removidos ${cont.removido}, fim passado ${cont.fimPassado}, início futuro ${cont.inicioFuturo}, inativos ${cont.inativo}, nickname ${cont.nickname}, Housi ${cont.housi}, Op. Própria ${cont.opPropria})`;
   log(txt); return txt;
 }

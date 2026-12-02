@@ -49,7 +49,7 @@ test('distribui: vigência, nickname e destino múltiplo', () => {
     L('e', 'BC99', '2026-11-01', '2026-11-20', 'pintura'),          // nickname proibido
     L('f', 'SE1608', '2026-11-01', '2028-11-20', 'Distrato Housi', 'Não'), // listing inativo → fora
   ] });
-  assert.deepEqual(cont, { total: 6, foraGov: 0, removido: 0, fimPassado: 1, inicioFuturo: 1, inativo: 1, nickname: 1, mantidos: 2 });
+  assert.deepEqual(cont, { total: 6, housi: 0, opPropria: 0, foraGov: 0, removido: 0, fimPassado: 1, inicioFuturo: 1, inativo: 1, nickname: 1, mantidos: 2 });
   assert.equal(porAba['Distrato'].length, 1); assert.equal(porAba['Proprietário'], undefined);
   assert.equal(porAba['Manutenção'][0][11], 'Começa em breve');
 });
@@ -63,12 +63,12 @@ test('seções: atuais em cima, próximos embaixo, títulos sem Block ID', async
   assert.match(v[4][1], /PRÓXIMOS.*\(1\)/); assert.equal(v[5][0], 'a');
 });
 
-test('aba Limpeza ignora IP, RC e SI', async () => {
+test('IP, RC e SI (Operação Própria) saem de todas as abas', async () => {
   const { distribui } = await import('../src/distribui.js');
   const L = (id, un, predio) => { const r = Array(47).fill(''); Object.assign(r, { 0: id, 5: 'Sim', 2: un, 3: predio, 6: '2026-11-11', 7: '2026-11-12', 10: 'Limpeza detalhada' }); return r; };
   const { porAba, cont } = distribui({ hoje: '2026-11-11', linhas: [L('a', 'IP103', 'IP - Av Ipiranga'), L('b', 'RC23', ''), L('c', 'RM106', 'RM - Reserva Vila Mariana')] });
   assert.deepEqual(porAba['Limpeza'].map(r => r[1]), ['RM106']);
-  assert.equal(cont.foraGov, 2);
+  assert.equal(cont.opPropria, 2);
 });
 
 test('motivo Cleaning vai para Limpeza; "não prorrogar" vai para Reservas', async () => {

@@ -77,3 +77,21 @@ export function pendenciasAmbiguas(base, detecta, hoje, excluir = []) {
   }
   return out;
 }
+
+// Escalada: pendência já avisada no privado e não corrigida em 1 dia corrido sobe para o canal do time, citando quem criou.
+// avisos = { blockId: 'AAAA-MM-DD' do 1º aviso privado }
+export function paraEscalar(pend, avisos, hoje, diasLimite = 1) {
+  const lim = new Date(hoje + 'T12:00:00Z'); lim.setUTCDate(lim.getUTCDate() - diasLimite);
+  const corte = lim.toISOString().slice(0, 10);
+  return pend.filter(b => b.humano && avisos[b.id] && avisos[b.id] <= corte);
+}
+export function mensagemEscala(itens, ids = {}) {
+  return [`:rotating_light: *Bloqueios sem correção há mais de 1 dia* — quem criou já foi avisado no privado. Corrijam a nota/motivo hoje:`,
+    ...itens.map(b => { const m = b.opcoes ? (b.opcoes[0] ? `nota sugerida: \`${b.opcoes[0]}\`` : 'reescrever a nota no padrão') : (sugereMotivo(b.nota) ? `motivo sugerido: *${sugereMotivo(b.nota)}*` : 'preencher nota e motivo');
+      return `• *${b.un}* · ${br(b.ini)}–${br(b.fim)} · "${b.nota || '—'}" → _${b.problema}_ · ${ids[b.por] ? `<@${ids[b.por]}>` : b.por} · ${m}`; })].join('\n');
+}
+// estado antigo (lista de IDs) vira { id: data } com a data de hoje
+export function lerAvisos(txt, hoje) {
+  let v; try { v = JSON.parse(txt || '{}'); } catch { v = {}; }
+  return Array.isArray(v) ? Object.fromEntries(v.map(id => [id, hoje])) : (v || {});
+}

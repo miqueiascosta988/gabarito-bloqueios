@@ -5,8 +5,10 @@
 import { CFG, hojeSP, agoraSP, addDia } from './config.js';
 import { criaSheets } from './sheets.js';
 import { criaGuesty } from './guesty.js';
-import { postaSlack, dmPorEmail } from './slack.js';
-import { pendencias, pendenciasAmbiguas, mensagemPessoa, mensagemCanal } from './semclass.js';
+import { postaSlack, dmPorEmail, idPorEmail } from './slack.js';
+import { lerAbaTime, chavesTime, mudou, mensagemTime } from './detalhado.js';
+import { segmento, ABAS } from './distribui.js';
+import { pendencias, pendenciasAmbiguas, mensagemPessoa, mensagemCanal, paraEscalar, mensagemEscala, lerAvisos } from './semclass.js';
 import { leOficial, notaAmbigua } from './regras-oficial.js';
 import { analisa, mensagem as msgMnt } from './manutencao.js';
 import { bloqueioSobreReserva, reservasSobrepostas, mensagem as msgRes, chavesReservas } from './reservas.js';
@@ -76,7 +78,7 @@ try {
   const pfToken = env('PIPEFY_TOKEN', String((pf.find(r => r[0] === 'Claude') || [])[1] || '').trim());
   if (!pfToken) throw new Error('Token do Pipefy não encontrado (secret PIPEFY_TOKEN ou aba Pipefy, linha "Claude")');
 
-  const [base, est, estM, estR, estS, ultLemb] = await sh.ler(P, ['Bloqueios!A1:V', `'${ABA}'!B2`, `'${ABA}'!B6`, `'${ABA}'!B10`, `'${ABA}'!B14`, `'${ABA}'!B16`]);
+  const [base, est, estM, estR, estS, ultLemb, estD] = await sh.ler(P, ['Bloqueios!A1:V', `'${ABA}'!B2`, `'${ABA}'!B6`, `'${ABA}'!B10`, `'${ABA}'!B14`, `'${ABA}'!B16`, `'${ABA}'!B22`]);
   const I = Object.fromEntries(base[0].map((h, i) => [h, i]));
   const off = offboardedAtivos(base.slice(1), I, hoje);
   log(`${off.size} unidades ativas com bloqueio Saída (Offboarded)`);
@@ -162,7 +164,7 @@ try {
     const ja = new Set(pend.map(b => b.id)), amb = pendenciasAmbiguas(base, n => notaAmbigua(n, ambiguas), hoje, EXCLUIR).filter(b => !ja.has(b.id));
     pend.push(...amb); log(`Notas ambíguas: ${amb.length}`);
   } catch (e) { log(`⚠️ Notas ambíguas não verificadas: ${e.message}`); }
-  const antesS = new Set(JSON.parse((estS[0] || [])[0] || '[]'));
+  const avisos = lerAvisos((estS[0] || [])[0], hoje), antesS = new Set(Object.keys(avisos));
   // lembrete: segunda-feira e no máximo 1 por semana (B16 guarda a data do último envio de mensagens privadas)
   const ultimoEnvio = String((ultLemb[0] || [])[0] || '');
   const segundaS = new Date(hoje + 'T12:00:00Z').getUTCDay() === 1 && !(ultimoEnvio > addDia(hoje, -6));
@@ -177,10 +179,39 @@ try {
     catch (e) { log2.push(`falhou ${email}: ${e.slack || e.message}`); sistema.push(...itens); }  // não achou a pessoa: vai para o canal
   }
   if (sistema.length) { const t = mensagemCanal(sistema) + await link('Sem classificação'); const r = await envia(CANAL_SC, t); if (/Avisado/.test(r)) sistema.forEach(b => enviados.add(b.id)); log2.push(`canal: ${sistema.length} (${r})`); }
-  await sh.escrever(P, [{ range: `'${ABA}'!A13:B15`, values: [['Sem classificação – último resultado', `${agora} · ${pend.length} pendentes · ${novosS.length} novos · ${log2.join(' · ') || 'nada a enviar'}`],
-    ['Estado sem classificação (não editar)', JSON.stringify([...antesS, ...enviados].filter(id => pend.some(b => b.id === id)))], ['Pessoas avisadas', [...porPessoa.keys()].join(', ')]] },
+  // ---------- Escalada: avisado no privado e não corrigido em 1 dia corrido -> canal do time, citando a pessoa
+  const [cfgSlack] = await sh.ler(POR_TIPO, ["'Slack'!A2:D"]);
+  const CFG_T = Object.fromEntries((cfgSlack || []).filter(r => r[0]).map(r => [String(r[0]).trim(), { canal: String(r[1] || '').trim(), grupos: String(r[2] || '').split(/[,;\s]+/).filter(Boolean), ativo: !/^n(ao|ão)$/i.test(String(r[3] || 'Sim').trim()) }]));
+  const canalDe = b => { const a = b.opcoes ? (ABAS[segmento(b.nota, '').seg] || ['Sem classificação'])[0] : 'Sem classificação'; const c = CFG_T[a]; return c && c.ativo && /^[CG]/.test(c.canal) ? c.canal : CANAL_SC; };
+  const esc = paraEscalar(pend, avisos, hoje), porCanal = new Map(), ids = {};
+  for (const b of esc) { const c = canalDe(b); if (!porCanal.has(c)) porCanal.set(c, []); porCanal.get(c).push(b); }
+  if (tok) for (const b of esc) if (!(b.por in ids)) ids[b.por] = await idPorEmail(tok, b.por).catch(() => null);
+  for (const [c, itens] of porCanal) { const r = await envia(c, mensagemEscala(itens, ids) + await link('Sem classificação')); log2.push(`escalado ${c}: ${itens.length} (${r})`); }
+  const novoAvisos = Object.fromEntries(pend.filter(b => avisos[b.id] || enviados.has(b.id)).map(b => [b.id, avisos[b.id] || hoje]));
+  await sh.escrever(P, [{ range: `'${ABA}'!A13:B15`, values: [['Sem classificação – último resultado', `${agora} · ${pend.length} pendentes · ${novosS.length} novos · ${esc.length} escalados · ${log2.join(' · ') || 'nada a enviar'}`],
+    ['Estado sem classificação (não editar)', SIMULAR ? ((estS[0] || [])[0] || '{}') : JSON.stringify(novoAvisos)], ['Pessoas avisadas', [...porPessoa.keys()].join(', ')]] },
     ...(!SIMULAR && porPessoa.size ? [{ range: `'${ABA}'!A16:B16`, values: [['Último envio de mensagens privadas', hoje]] }] : [])]);
   log('Sem classificação: ' + (log2.join(' · ') || 'nada a enviar'));
+
+  // ---------- Avisos DETALHADOS dos demais times (uma linha por unidade), só quando algo entrou ou mudou
+  const JA_DETALHADOS = new Set(['Distrato', 'Manutenção', 'Reservas', 'Sem classificação']);
+  const abasD = Object.entries(CFG_T).filter(([a, c]) => c.ativo && /^[CG]/.test(c.canal) && !JA_DETALHADOS.has(a));
+  let estadoD = {}; try { estadoD = JSON.parse((estD[0] || [])[0] || '{}'); } catch {}
+  const novoD = { ...estadoD }, logD = [];
+  if (abasD.length) {
+    const tabs = await sh.ler(POR_TIPO, abasD.map(([a]) => `'${a}'!A5:Q`));
+    for (let i = 0; i < abasD.length; i++) {
+      const [aba, c] = abasD[i], itens = lerAbaTime(tabs[i]);
+      if (!mudou(itens, estadoD[aba])) { logD.push(`${aba}: sem novidade`); novoD[aba] = chavesTime(itens); continue; }
+      const t = mensagemTime({ aba, grupos: c.grupos, itens, antes: estadoD[aba] || {}, hoje });
+      const r = t ? await envia(c.canal, t + await link(aba)) : 'vazio';
+      logD.push(`${aba}: ${itens.length} (${r})`);
+      if (SIMULAR || /Avisado/.test(r) || r === 'vazio') novoD[aba] = chavesTime(itens);
+    }
+  }
+  await sh.escrever(P, [{ range: `'${ABA}'!A21:B22`, values: [['Avisos detalhados – último resultado', `${agora} · ${logD.join(' · ') || 'nenhuma aba'}`],
+    ['Estado avisos detalhados (não editar)', SIMULAR ? ((estD[0] || [])[0] || '{}') : JSON.stringify(novoD)]] }]);
+  log('Detalhados: ' + (logD.join(' · ') || 'nenhuma aba'));
 } catch (e) {
   await sh.escrever(P, [{ range: `'${ABA}'!A1:B1`, values: [['Distrato – último resultado', `❌ Falhou em ${agora}: ${e.message}`]] }]).catch(() => {});
   console.error(e); process.exit(1);

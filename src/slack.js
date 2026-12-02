@@ -48,3 +48,9 @@ export async function dmPorEmail(token, email, texto) {
   await api('chat.postMessage', { channel: c.channel.id, text: texto, unfurl_links: false });
   return u.user.id;
 }
+
+// ID do usuário no Slack pelo e-mail (users:read.email), para citar <@ID> no canal
+export async function idPorEmail(token, email) {
+  const r = await fetch('https://slack.com/api/users.lookupByEmail?' + new URLSearchParams({ email }), { headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(20000) });
+  const j = await r.json().catch(() => ({})); return j.ok ? j.user.id : null;
+}
