@@ -43,8 +43,13 @@ export function notaAmbigua(nota, ambiguas) {
   return null;
 }
 
+// A aba pode ser renomeada (ex.: "Regras Oficias"): usa a primeira aba cujo nome começa com "Regras".
 export async function leOficial(sh, id = OFICIAL_ID) {
-  const [valores] = await sh.ler(id, ['Regras!A1:Z']);
+  const meta = await sh.api.spreadsheets.get({ spreadsheetId: id, fields: 'sheets.properties.title' });
+  const titulos = (meta.data.sheets || []).map(s => s.properties.title);
+  const aba = titulos.find(t => /^regras/i.test(t.trim()));
+  if (!aba) throw new Error(`Planilha oficial sem aba "Regras…" (abas: ${titulos.join(', ')})`);
+  const [valores] = await sh.ler(id, [`'${aba.replace(/'/g, "''")}'!A1:Z`]);
   return converteOficial(valores || []);
 }
 
