@@ -2,7 +2,7 @@
 // EMAIL_MODO=OFICIAL envia a EMAIL_PARA/EMAIL_CC; qualquer outro valor (padrão) = TESTE, só para EMAIL_TESTE.
 import { CFG, hojeSP, agoraSP } from './config.js';
 import { criaSheets } from './sheets.js';
-import { montaLinhas, montaEmail } from './email.js';
+import { montaLinhas, montaEmail, montaEmailSimples, leInventario, indicadores } from './email.js';
 
 const env = (k, d = '') => (process.env[k] ?? '').trim() || d;
 const lista = s => s.split(/[;,\s]+/).map(x => x.trim()).filter(x => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
@@ -10,6 +10,7 @@ const oficial = env('EMAIL_MODO').toUpperCase() === 'OFICIAL';
 const to = oficial ? lista(env('EMAIL_PARA')) : lista(env('EMAIL_TESTE', 'miqueias.costa@360suites.com.br'));
 const cc = oficial ? lista(env('EMAIL_CC')) : [];
 const hook = env('MAKE_WEBHOOK_EMAIL'), simular = env('EMAIL_SIMULAR') === 'sim', forcar = env('EMAIL_FORCAR') === 'sim';
+const INV = env('INVENTARIO_PLANILHA_ID', '1-1u8TjVNy-WrMy_JAylNL-cjmw3ujKPyK0db9VYwFaM');
 const REV = env('REVISAO_PLANILHA_ID', '1b3sgaZ1jLHoa8_0XGLi9gsmHkAGDsIgeWwIZPnlQ3q8');
 // D1 pode vir como 2026-12-02 ou 02/12/2026
 const isoDe = s => { const t = String(s || '').trim(); const m = t.match(/^(\d{2})\/(\d{2})\/(\d{4})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : t.slice(0, 10); };
@@ -21,6 +22,10 @@ try {
   const [vf] = await sh.ler(CFG.vfPlanilha, ['Bloqueios!A1:AW']);
   if ((vf || []).length < 2) throw new Error('Aba Bloqueios da VF vazia');
   const hoje = hojeSP(), base = montaLinhas(vf, hoje), dm = `${hoje.slice(8, 10)}/${hoje.slice(5, 7)}/${hoje.slice(0, 4)}`;
+  // inventário ativo (Unidades Ativas Guesty, Status = Ativa) → % bloqueado e noites do mês
+  let ind = null;
+  try { const [iv] = await sh.ler(INV, ["'Unidades Ativas Guesty'!A3:P"]); const inv = leInventario(iv); if (inv.size) ind = indicadores(vf, inv, hoje); console.log('Inventário:', ind); }
+  catch (e) { console.warn('Não li o inventário ativo (compartilhe a planilha com a conta de serviço):', String(e.message || e).slice(0, 150)); }
   const modo = oficial ? 'oficial' : 'teste';
   // Revisão: B1 = OK e D1 = hoje → e-mail revisado. F1 = marca de envio (evita e-mail em dobro com o Make reserva).
   let rev = [];
@@ -29,7 +34,7 @@ try {
   const revisado = String(rev[1] || '').trim().toUpperCase() === 'OK' && isoDe(rev[3]) === hoje;
   const marca = String(rev[5] || '');
   if (!forcar && marca.includes(dm) && marca.includes(modo)) { console.log(`E-mail ${modo} de hoje já enviado (${marca}) → nada a fazer.`); process.exit(0); }
-  const { assunto, html, n } = montaEmail(base, { hoje, teste: !oficial, revisado, geradoEm: agoraSP(),
+  const { assunto, html, n } = (env('EMAIL_LAYOUT').toLowerCase() === 'simples' ? montaEmailSimples : montaEmail)(base, { hoje, teste: !oficial, revisado, geradoEm: agoraSP(), ind,
     logoUrl: env('EMAIL_LOGO_URL', 'https://raw.githubusercontent.com/miqueiascosta988/gabarito-bloqueios/main/assets/logo-360.png'),
     painelUrl: 'https://docs.google.com/spreadsheets/d/1D2NTisJXnlwv7ywgcXPu8kKEnbqwPLVc9jttEuqsF88/edit#gid=70001' });
   console.log(`E-mail ${oficial ? 'OFICIAL' : 'TESTE'}: ${assunto}`, n, 'excluídos', base.excl, `para ${to.length}, cc ${cc.length}`);

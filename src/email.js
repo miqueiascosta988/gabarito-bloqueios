@@ -35,11 +35,38 @@ export function montaLinhas(valores, hoje) {
     const st = V(r, 'Status');
     const pend = !nota ? 'Sem nota' : !mot ? 'Sem motivo' : /^Sem regra|^Preencher/.test(st) ? 'Nota fora do padrão'
       : /^Revisar – sobrepõe/.test(st) ? 'Sobrepõe reserva' : '';
-    rows.push({ un, ini, fim, co, nota, mot, por, time: times[0], apoio: times.slice(1).join(' + '), sit,
+    rows.push({ un, ini, fim, co, nota, mot, por, cat: V(r, 'Categoria'), time: times[0], apoio: times.slice(1).join(' + '), sit,
       ativoHoje: ini <= hoje && hoje <= fim, ativoAmanha: ini <= amanha && amanha <= fim,
       diasAberto: ini <= hoje ? dias(ini, hoje) + 1 : 0, pend });
   }
   return { rows, excl };
+}
+
+// ---------- Indicadores do inventário ativo (planilha "Unidades Ativas Guesty": Status Guesty = Ativa) ----------
+// Exceções: Integração (Onboarding) e Saída (Offboarded) não contam como bloqueio do inventário.
+export const EXCECOES = ['Onboarding', 'Offboarded'];
+export function leInventario(valores) {   // a partir da 3ª linha: A Listing ID · B Nickname · C Status Guesty · P Parceiro
+  // fora: Operação Própria (SI/IP/RC) e Housi, como no resto do e-mail
+  return new Set((valores || []).filter(r => r[0] && String(r[2] || '').trim() === 'Ativa' && !opPropria(r[1], '') && !/housi/i.test(String(r[15] || '')))
+    .map(r => String(r[0]).trim().toLowerCase()));
+}
+export function indicadores(valores, inv, hoje) {
+  const h = (valores[0] || []).map(x => String(x).trim()), V = (r, k) => String(r[h.indexOf(k)] ?? '').trim();
+  const ini = hoje.slice(0, 8) + '01', ult = addDia(hoje.slice(0, 8) + '01', 40).slice(0, 8) + '01', fimMes = addDia(ult, -1);
+  const diasMes = dias(ini, fimMes) + 1, hojeU = new Set();
+  // listings Housi (marcados na base de bloqueios) também saem do inventário
+  inv = new Set(inv);
+  for (const r of valores.slice(1)) if (V(r, 'Housi') === 'Sim' || /housi/i.test(V(r, 'Prédio (tag)'))) inv.delete(V(r, 'Listing ID').toLowerCase());
+  let noites = 0;
+  for (const r of valores.slice(1)) {
+    if (!V(r, 'Block ID') || /removid/i.test(V(r, 'Status')) || !inv.has(V(r, 'Listing ID').toLowerCase()) || EXCECOES.includes(V(r, 'Motivo atual (EN)'))) continue;
+    const a = V(r, 'Início'), b = V(r, 'Última noite'); if (!a || !b) continue;
+    if (a <= hoje && hoje <= b) hojeU.add(V(r, 'Listing ID').toLowerCase());
+    const s = a > ini ? a : ini, f = b < fimMes ? b : fimMes; if (s <= f) noites += dias(s, f) + 1;
+  }
+  const disp = inv.size * diasMes;
+  return { inventario: inv.size, bloqueadasHoje: hojeU.size, pctHoje: inv.size ? hojeU.size * 100 / inv.size : 0, diasMes,
+    noitesDisp: disp, noitesBloq: noites, pctNoites: disp ? noites * 100 / disp : 0 };
 }
 
 // ---------- HTML (tabelas + estilos inline: é o que o Gmail respeita) ----------
@@ -59,7 +86,29 @@ function lista(rs) {
   return tabela(['Unidade', 'Período', 'Time', 'Nota', 'Criado por'], rs.map(r => `<tr>${td(`<b>${e(r.un)}</b>`)}${td(`${br(r.ini)} → ${br(r.fim)}`, 'white-space:nowrap')}${td(e(r.time) + (r.apoio ? `<br><span style="font-size:11px;color:${C}">+ ${e(r.apoio)}</span>` : ''))}${td(r.nota ? e(r.nota.slice(0, 80)) : `<i style="color:${M}">sem nota</i>`)}${td(e(nome(r.por)))}</tr>`).join(''));
 }
 
-export function montaEmail({ rows }, { hoje, logoUrl, painelUrl, teste = true, revisado = true, geradoEm = '' }) {
+// Motivo da Guesty → nome na tela, o que representa
+const MOTIVO = { 'Maintenance': ['Problemas de manutenção', 'conserto ou obra na unidade'], 'Cleaning': ['Limpeza', 'limpeza pesada, unidade suja, enxoval'],
+  'Other': ['Outro', 'hóspede/reserva (troca, late/early, prorrogação) e ações comerciais'], 'Owner block': ['Bloqueio do proprietário', 'uso, visita ou vistoria do proprietário'],
+  'Do not sell': ['Não vender', 'fora de venda por decisão comercial'], 'Emergency out of order': ['Fora de serviço', 'imprevisto urgente sem data'],
+  'Onboarding': ['Integração', 'implantação'], 'Offboarded': ['Saída', 'distrato'], '': ['Sem motivo', 'motivo não preenchido'] };
+const motivo = m => MOTIVO[m] || [m, ''];
+const titulo1 = s => String(s || '').toLowerCase().replace(/(^|\s|\/)(\S)/g, (x, a, b) => a + b.toUpperCase());
+// Compacto: uma linha por motivo + responsável, com as unidades na mesma célula (o e-mail não aceita "expandir")
+function compacto(rs, comFim = true) {
+  if (!rs.length) return nenhum;
+  const g = new Map();
+  for (const r of rs) { const k = `${r.mot}|${r.time}`; if (!g.has(k)) g.set(k, []); g.get(k).push(r); }
+  const linhas = [...g.entries()].sort((a, b) => b[1].length - a[1].length).map(([k, l]) => {
+    const [mot] = k.split('|'), [nm, rep] = motivo(mot), cats = [...new Set(l.map(r => titulo1(r.cat)).filter(Boolean))].join(', ');
+    const apoio = [...new Set(l.map(r => r.apoio).filter(Boolean))].join(', ');
+    const uns = l.sort((a, b) => a.un.localeCompare(b.un)).map(r => `<b>${e(r.un)}</b>${comFim ? ` <span style="color:${C}">até ${br(r.fim)}</span>` : ` <span style="color:${C}">${br(r.ini)}</span>`}${r.pend ? ` <span style="color:${M}">●</span>` : ''}`).join(' · ');
+    return `<tr>${td(`<b>${e(nm)}</b><br><span style="font-size:11px;color:${C}">${e(rep)}${cats ? ' · ' + e(cats) : ''}</span>`, 'width:34%')}${td(`${e(l[0].time)}${apoio ? `<br><span style="font-size:11px;color:${C}">+ ${e(apoio)}</span>` : ''}`, 'width:22%')}${td(`<b>${l.length}</b>`, 'text-align:center;width:6%')}${td(uns, 'font-size:12px;line-height:1.6')}</tr>`;
+  }).join('');
+  return tabela(['Motivo (Guesty)', 'Responsável', 'Qtd', 'Unidades'], linhas);
+}
+const fmt = (n, d = 0) => Number(n).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+
+export function montaEmail({ rows }, { hoje, logoUrl, painelUrl, teste = true, revisado = true, geradoEm = '', ind = null }) {
   const at = rows.filter(r => r.ativoHoje), am = rows.filter(r => r.ativoAmanha);
   const by = s => rows.filter(r => r.sit === s);
   const lib = by('Libera hoje'), ent = by('Entra hoje'), entA = by('Entra amanhã'), p7 = by('Próximos 7 dias');
@@ -86,17 +135,51 @@ ${revisado ? '' : `<tr><td style="padding:14px 28px 0"><div style="border:1px so
 <tr><td style="padding:18px 28px 0"><div style="font-size:22px;font-weight:600;color:${D}">${titulo}</div>
 <div style="font-size:13px;color:${C};padding-top:4px">Problemas operacionais (manutenção, limpeza, reservas, proprietário). Fora: distrato, implantação, locação longa, Housi e Operação Própria/Vabimob.</div></td></tr>
 <tr><td style="padding:18px 28px 0"><table width="100%" cellpadding="0" cellspacing="0" style="border:1px solid ${LINHA};border-radius:8px;border-collapse:separate"><tr>
-${kpi(at.length, 'ativos hoje', M)}${kpi(lib.length, 'liberados hoje')}${kpi(ent.length, 'entram hoje')}${kpi(am.length, 'previsão amanhã')}${kpi(pend.length, 'pendências', pend.length ? M : D).replace(`border-right:1px solid ${LINHA}`, '')}
+${ind ? kpi(fmt(ind.inventario), 'inventário ativo') + kpi(ind.bloqueadasHoje, 'unidades bloqueadas') + kpi(fmt(ind.pctHoje, 1) + '%', 'do inventário', M) : kpi(at.length, 'ativos hoje', M)}${kpi(lib.length, 'finalizados hoje')}${kpi(am.length, 'previsão amanhã').replace(`border-right:1px solid ${LINHA}`, '')}
 </tr></table></td></tr>
-${sec('Por time responsável', tabela(['Time', 'Ativos', '% do total', 'Amanhã', 'Média aberto', 'Mais antigo'], porTime), 'Times com apoio resolvem juntos (ex.: condomínio = RP contata, Manutenção executa).')}
-${sec(`Liberados hoje · ${lib.length}`, lista(lib))}
-${sec(`Entram hoje · ${ent.length}`, lista(ent))}
-${sec(`Entram amanhã · ${entA.length}`, lista(entA))}
-${sec(`Próximos 7 dias · ${p7.length}`, lista(p7))}
-${sec(`Pendências · ${pend.length}`, pend.length ? tabela(['Unidade', 'Pendência', 'Quem criou'], pend.map(r => `<tr>${td(`<b>${e(r.un)}</b>`)}${td(e(r.pend), `color:${M}`)}${td(e(nome(r.por)))}</tr>`).join('')) : nenhum, 'O robô cobra quem criou o bloqueio no privado do Slack.')}
-${sec('Abertos há mais tempo', antigos.length ? tabela(['Unidade', 'Em aberto', 'Time', 'Nota'], antigos.map(r => `<tr>${td(`<b>${e(r.un)}</b>`)}${td(r.diasAberto + ' d', 'text-align:center')}${td(e(r.time))}${td(e(r.nota.slice(0, 70)))}</tr>`).join('')) : nenhum)}
+${ind ? `<tr><td style="padding:12px 28px 0"><table width="100%" cellpadding="0" cellspacing="0" style="background:#F7F7F8;border-radius:6px"><tr><td style="padding:12px 14px;font-size:13px">
+<b>Noites do mês</b> · disponíveis <b>${fmt(ind.noitesDisp)}</b> × bloqueadas <b>${fmt(ind.noitesBloq)}</b> <span style="color:${M};font-weight:600">(${fmt(ind.pctNoites, 1)}%)</span>
+<table width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;background:${LINHA}"><tr><td width="${Math.max(1, Math.min(100, ind.pctNoites)).toFixed(1)}%" style="background:${M};height:8px;font-size:0;line-height:8px">&nbsp;</td><td style="font-size:0">&nbsp;</td></tr></table>
+<div style="font-size:11px;color:${C};padding-top:6px">${ind.diasMes} noites × ${fmt(ind.inventario)} unidades ativas. Integração e Saída não contam como bloqueio.</div></td></tr></table></td></tr>` : ''}
+${sec(`Ativos hoje · ${at.length}`, compacto(at), 'Bloqueios operacionais em andamento, por motivo e responsável. <span style="color:' + M + '">●</span> = pendência (sem nota, sem motivo ou fora do padrão).')}
+${sec(`Finalizados hoje · ${lib.length}`, compacto(lib), 'Liberam a unidade hoje.')}
+${sec(`Previsão de ativos futuros · ${entA.length + p7.length}`, compacto([...entA, ...p7], false), 'Entram amanhã e nos próximos 7 dias (data de entrada ao lado da unidade).')}
 ${painelUrl ? `<tr><td style="padding:24px 28px 0"><a href="${e(painelUrl)}" style="color:${M};font-size:13px;font-weight:600;text-decoration:none">Abrir o painel na planilha →</a></td></tr>` : ''}
 <tr><td style="padding:28px 28px 8px"><div style="border-top:1px solid ${LINHA};padding-top:12px;font-size:11px;color:${C};line-height:1.5">Gerado automaticamente${geradoEm ? ' em ' + e(geradoEm) : ''} a partir da planilha de bloqueios (VF). Os avisos detalhados continuam no Slack de cada time.<br>360 Suítes · Relacionamento com Proprietário</div></td></tr>
 </table></td></tr></table></body></html>`;
   return { assunto: `${teste ? '[TESTE] ' : ''}${titulo}${revisado ? '' : ' · não revisado'} · ${at.length} ativos`, html, n: { ativos: at.length, liberados: lib.length, entram: ent.length, amanha: am.length, pendencias: pend.length } };
+}
+
+// ---------- Versão simples (para bater o olho) ----------
+export function montaEmailSimples({ rows }, { hoje, logoUrl, painelUrl, teste = true, revisado = true, geradoEm = '', ind = null }) {
+  const at = rows.filter(r => r.ativoHoje), lib = rows.filter(r => r.sit === 'Libera hoje'), fut = rows.filter(r => ['Entra amanhã', 'Próximos 7 dias'].includes(r.sit));
+  const [a, m, d] = hoje.split('-'), dia = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', timeZone: 'UTC' }).format(new Date(hoje + 'T12:00:00Z'));
+  const porMot = rs => { const g = new Map(); for (const r of rs) { if (!g.has(r.mot)) g.set(r.mot, []); g.get(r.mot).push(r); } return [...g.entries()].sort((x, y) => y[1].length - x[1].length); };
+  const resp = l => [...new Set(l.map(r => r.time))].join(' · ');
+  const max = Math.max(1, ...porMot(at).map(([, l]) => l.length));
+  const grafico = porMot(at).map(([k, l]) => `<tr><td style="padding:5px 8px 5px 0;font-size:13px;white-space:nowrap;width:30%">${e(motivo(k)[0])}</td>
+<td style="padding:5px 0"><table width="100%" cellpadding="0" cellspacing="0"><tr><td width="${Math.max(3, l.length * 100 / max).toFixed(0)}%" style="background:${M};height:14px;border-radius:2px;font-size:0">&nbsp;</td><td style="padding-left:8px;font-size:13px;font-weight:600;white-space:nowrap">${l.length}</td></tr></table></td>
+<td style="padding:5px 0 5px 10px;font-size:11px;color:${C};width:30%">${e(resp(l))}</td></tr>`).join('');
+  const bloco = (titulo, rs, sub) => `<tr><td style="padding:22px 28px 0"><div style="font-size:14px;font-weight:600">${titulo} <span style="color:${C};font-weight:400">· ${rs.length}</span></div>
+<div style="font-size:11px;color:${C};padding:2px 0 6px">${sub}</div>${rs.length ? porMot(rs).map(([k, l]) => `<div style="font-size:12.5px;line-height:1.6;padding:5px 0;border-top:1px solid ${LINHA}"><b>${e(motivo(k)[0])}</b> <span style="color:${C}">· ${l.length} · ${e(resp(l))}</span><br>${l.map(r => e(r.un) + (r.pend ? ` <span style="color:${M}">●</span>` : '')).join(', ')}</div>`).join('') : nenhum}</td></tr>`;
+  const big = (n, l, cor = D) => `<td width="33%" align="center" style="padding:14px 4px"><div style="font-size:28px;font-weight:600;color:${cor};line-height:1">${n}</div><div style="font-size:12px;color:${C};padding-top:6px">${l}</div></td>`;
+  const titulo = `Bloqueios · ${d}/${m}/${a}`;
+  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#FFFFFF;font-family:Rubik,Arial,Helvetica,sans-serif;color:${D}">
+<table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:12px 8px"><table width="620" cellpadding="0" cellspacing="0" style="max-width:620px;width:100%">
+<tr><td style="padding:8px 28px"><table width="100%" cellpadding="0" cellspacing="0"><tr><td><img src="${e(logoUrl)}" width="56" height="56" alt="360 Suítes" style="display:block;border:0"></td>
+<td align="right" style="font-size:12px;color:${C}">${teste ? `<b style="color:${M}">TESTE</b> · ` : ''}${e(dia)}, ${d}/${m}</td></tr></table></td></tr>
+${revisado ? '' : `<tr><td style="padding:6px 28px 0;font-size:12px;color:${M}"><b>Não revisado hoje.</b></td></tr>`}
+<tr><td style="padding:14px 28px 0"><div style="font-size:20px;line-height:1.35;font-weight:600">${ind ? `Hoje, <span style="color:${M}">${ind.bloqueadasHoje} de ${fmt(ind.inventario)} unidades</span> estão bloqueadas (${fmt(ind.pctHoje, 1)}%).` : `${at.length} bloqueios ativos hoje.`}</div>
+${ind ? `<div style="font-size:13px;color:${C};padding-top:6px">No mês: ${fmt(ind.noitesBloq)} de ${fmt(ind.noitesDisp)} noites bloqueadas (${fmt(ind.pctNoites, 1)}%).</div>` : ''}</td></tr>
+<tr><td style="padding:16px 28px 0"><table width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid ${LINHA};border-bottom:1px solid ${LINHA}"><tr>
+${big(at.length, 'ativos hoje', M)}${big(lib.length, 'finalizados hoje')}${big(fut.length, 'entram em 7 dias')}</tr></table></td></tr>
+<tr><td style="padding:22px 28px 0"><div style="font-size:14px;font-weight:600;padding-bottom:6px">Por que estão bloqueadas</div><table width="100%" cellpadding="0" cellspacing="0">${grafico}</table></td></tr>
+${bloco('Ativos hoje', at, `Motivo · quantidade · responsável. <span style="color:${M}">●</span> = pendência.`)}
+${bloco('Finalizados hoje', lib, 'Unidades que voltam para venda hoje.')}
+${bloco('Previsão de ativos futuros', fut, 'Entram amanhã e nos próximos 7 dias.')}
+${painelUrl ? `<tr><td style="padding:22px 28px 0"><a href="${e(painelUrl)}" style="color:${M};font-size:13px;font-weight:600;text-decoration:none">Ver o painel completo →</a></td></tr>` : ''}
+<tr><td style="padding:24px 28px 8px;font-size:11px;color:${C};line-height:1.5;border-top:1px solid ${LINHA}">Inventário e tabelas sem Housi e Operação Própria; Integração e Saída não contam como bloqueio.${geradoEm ? ' Gerado em ' + e(geradoEm) + '.' : ''}<br>360 Suítes · Relacionamento com Proprietário</td></tr>
+</table></td></tr></table></body></html>`;
+  return { assunto: `${teste ? '[TESTE] ' : ''}${titulo}${revisado ? '' : ' · não revisado'} · ${at.length} ativos`, html, n: { ativos: at.length, liberados: lib.length, futuros: fut.length } };
 }
