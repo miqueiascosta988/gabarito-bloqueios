@@ -173,7 +173,7 @@ try {
   for (const b of novosS) { if (antesS.has(b.id) && !b.humano) continue; if (b.humano) { if (!porPessoa.has(b.por)) porPessoa.set(b.por, []); porPessoa.get(b.por).push(b); } else sistema.push(b); }
   const tok = env('SLACK_BOT_TOKEN', ''), enviados = new Set(), log2 = [];
   for (const [email, itens] of porPessoa) {
-    const t = mensagemPessoa(itens, itens.every(b => antesS.has(b.id))) + await link('Sem classificação');
+    const t = mensagemPessoa(itens, itens.every(b => antesS.has(b.id))) + await link('Sem classificação') + '\n_Se tiver dúvida ou precisar explicar algum caso, responda aqui nesta conversa._';
     if (SIMULAR || !tok) { log2.push(`[${SIMULAR ? 'simulado' : 'sem SLACK_BOT_TOKEN'}] DM ${email}: ${itens.length}`); if (SIMULAR) log(`--- DM ${email} ---\n` + t); continue; }
     try { await dmPorEmail(tok, email, t); itens.forEach(b => enviados.add(b.id)); log2.push(`DM ${email}: ${itens.length}`); }
     catch (e) { log2.push(`falhou ${email}: ${e.slack || e.message}`); sistema.push(...itens); }  // não achou a pessoa: vai para o canal

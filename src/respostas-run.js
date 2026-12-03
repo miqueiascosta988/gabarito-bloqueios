@@ -15,12 +15,13 @@ try {
     await sh.api.spreadsheets.batchUpdate({ spreadsheetId: REV, requestBody: { requests: [{ addSheet: { properties: { title: 'Respostas', gridProperties: { frozenRowCount: 1 } } } }] } });
     await sh.escrever(REV, [{ range: 'Respostas!A1', values: [CAB] }]);
   }
-  const [atual] = await sh.ler(REV, ['Respostas!A1:L']);
+  await sh.escrever(REV, [{ range: 'Respostas!M1', values: [['Origem']] }]);
+  const [atual] = await sh.ler(REV, ['Respostas!A1:M']);
   const jaVistos = new Set((atual || []).slice(1).map(r => String(r[6] || '')).filter(Boolean));
   const novas = await coletaRespostas(tok, { dias: Number(env('RESPOSTAS_DIAS', '3')), jaVistos, excluir: ['vitor@360suites.com.br'] });
   if (novas.length) {
     const ini = Math.max((atual || []).length, 1) + 1;
-    await sh.escrever(REV, [{ range: `Respostas!A${ini}:L${ini + novas.length - 1}`, values: novas }]);
+    await sh.escrever(REV, [{ range: `Respostas!A${ini}:M${ini + novas.length - 1}`, values: novas }]);
   }
   console.log(`Respostas: ${novas.length} nova(s) gravada(s) na aba Respostas (${jaVistos.size} já existiam).`);
 } catch (e) {

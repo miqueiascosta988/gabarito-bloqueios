@@ -1,8 +1,9 @@
 // Respostas às cobranças: lê o que as pessoas responderam no privado do bot (Suporte Hub360)
 // e grava na aba "Respostas" da planilha Bloqueios 360 – Revisão, para o Miqueias decidir.
-// Escopos do app Slack: im:read, im:history, users:read, users:read.email.
+// Escopos do app Slack: im:read, im:history, users:read, users:read.email;
+// para threads nos canais: channels:read, channels:history, groups:read, groups:history (o bot precisa estar no canal).
 export const CAB = ['Data/hora', 'Pessoa', 'Slack ID', 'Unidade(s) citada(s)', 'Resposta', 'Cobrança do robô (trecho)', 'ts',
-  'DECISÃO PADRÃO (o que fazer)', 'Motivo correto', 'Nota padrão', 'Vale para casos iguais?', 'Aprendido em'];
+  'DECISÃO PADRÃO (o que fazer)', 'Motivo correto', 'Nota padrão', 'Vale para casos iguais?', 'Aprendido em', 'Origem'];
 
 const UN = /\b[A-Z]{2,5}\d{2,5}\b/g;
 export const unidades = (...txt) => [...new Set(txt.join(' ').match(UN) || [])].join(', ');
@@ -45,7 +46,29 @@ export async function coletaRespostas(token, { dias = 3, jaVistos = new Set(), e
       const email = emails.get(r.user);
       if (excluir.includes(email)) continue;
       linhas.push([dataSP(r.ts), email || r.user, r.user, unidades(r.texto, r.contexto), r.texto.slice(0, 1000),
-        r.contexto.replace(/\s+/g, ' ').slice(0, 300), r.ts, '', '', '', '', '']);
+        r.contexto.replace(/\s+/g, ' ').slice(0, 300), r.ts, '', '', '', '', '', 'DM']);
+    }
+  }
+  // Threads das mensagens do bot nos canais (escaladas e avisos detalhados)
+  const canais = []; cursor = '';
+  try {
+    do {
+      const j = await api(token, 'users.conversations', { types: 'public_channel,private_channel', limit: '200', ...(cursor ? { cursor } : {}) });
+      canais.push(...j.channels); cursor = j.response_metadata?.next_cursor || '';
+    } while (cursor);
+  } catch (e) { console.warn('Threads nos canais puladas:', e.message); }
+  for (const c of canais) {
+    let h; try { h = await api(token, 'conversations.history', { channel: c.id, oldest, limit: '200' }); }
+    catch (e) { console.warn(`#${c.name}: ${e.message}`); continue; }
+    for (const m of (h.messages || []).filter(m => (m.bot_id || m.user === bot) && m.reply_count)) {
+      const t = await api(token, 'conversations.replies', { channel: c.id, ts: m.ts, oldest, limit: '200' }).catch(() => ({ messages: [] }));
+      for (const r of (t.messages || []).filter(x => x.ts !== m.ts && !x.bot_id && x.user !== bot && !x.subtype && String(x.text || '').trim() && !jaVistos.has(x.ts))) {
+        if (!emails.has(r.user)) emails.set(r.user, (await api(token, 'users.info', { user: r.user }).catch(() => ({}))).user?.profile?.email || '');
+        const email = emails.get(r.user);
+        if (excluir.includes(email)) continue;
+        linhas.push([dataSP(r.ts), email || r.user, r.user, unidades(r.text, m.text || ''), r.text.trim().slice(0, 1000),
+          String(m.text || '').replace(/\s+/g, ' ').slice(0, 300), r.ts, '', '', '', '', '', `thread #${c.name}`]);
+      }
     }
   }
   return linhas.sort((a, b) => Number(a[6]) - Number(b[6]));
