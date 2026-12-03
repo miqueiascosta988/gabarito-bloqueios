@@ -14,9 +14,12 @@ export function converteOficial(valores) {
   const h = (valores[0] || []).map(x => nrm(x).trim());
   const col = (...ini) => h.findIndex(x => ini.some(i => x.startsWith(i)));
   const c = { p: col('prioridade'), kw: col('palavra'), ex: col('exce'), cat: col('categoria'), mot: col('motivo guesty', 'motivo (en)'),
-    nota: col('notas'), acao: col('acoes', 'acao'), ativa: col('ativa'), min: col('min') };
+    nota: col('notas'), acao: col('acoes', 'acao', 'justificativa'), ativa: col('ativa'), min: col('min') };
   for (const k of ['p', 'kw', 'cat', 'mot', 'ativa']) if (c[k] < 0) throw new Error(`Regras oficial: coluna "${k}" não encontrada no cabeçalho`);
-  const v = (r, k) => (c[k] >= 0 ? String(r[c[k]] ?? '').trim() : '');
+  const v0 = (r, k) => (c[k] >= 0 ? String(r[c[k]] ?? '').trim() : '');
+  // A planilha usa o rótulo "Offboarding"; o valor que a API da Guesty grava/retorna é "Offboarded".
+  const API = { offboarding: 'Offboarded' };
+  const v = (r, k) => { const x = v0(r, k); return k === 'mot' ? (API[x.toLowerCase()] || x) : x; };
   const mae = [], ambiguas = [], padrao = [];
   for (const r of valores.slice(1)) {
     const kw = v(r, 'kw'); if (!kw || !v(r, 'p')) continue;

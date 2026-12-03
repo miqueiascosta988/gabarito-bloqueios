@@ -66,3 +66,10 @@ test('vabimob nunca é alterado nem cobrado', async () => {
   assert.equal(acoes.length, 0);
   assert.match(rows[0][HEAD.indexOf('Status')], /vabimob/);
 });
+
+test('oficial: rótulo Offboarding vira o valor da API Offboarded', async () => {
+  const { converteOficial } = await import('../src/regras-oficial.js');
+  const cab = ['Prioridade', 'Palavra-chave', 'Exceções', 'Categoria', 'Motivo Guesty (EN)', 'Motivo (PT)', 'Notas Padronizadas', 'Serviço', 'GOV', 'MNT', 'Justificativa', 'Ativa'];
+  const c = converteOficial([cab, ['207', 'distrato', '', 'DISTRATO', 'Offboarding', 'Saída', 'NOTA MANTIDA', 'SIM', 'Limpeza Distrato', 'N/A', 'x', 'SIM']]);
+  assert.equal(c.mae[0][4], 'Offboarded');
+});
