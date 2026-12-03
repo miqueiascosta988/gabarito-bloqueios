@@ -1,5 +1,6 @@
 import { segmento } from './distribui.js';
 import { intocavel } from './gabarito.js';
+import { preencheCodigo } from './codigo-reserva.js';
 // Aba Sem classificação: bloqueio sem motivo, sem nota ou com motivo divergente da nota -> mensagem privada para quem criou.
 
 const br = d => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(2, 4)}`;
@@ -63,7 +64,7 @@ export function mensagemCanal(itens) {
 // base = aba Bloqueios da mãe (com cabeçalho); detecta = notaAmbigua já ligada às regras ambíguas
 export function pendenciasAmbiguas(base, detecta, hoje, excluir = []) {
   const h = (base[0] || []).map(x => String(x).trim()), c = n => h.indexOf(n), ex = new Set(excluir.map(e => e.trim().toLowerCase()));
-  const [ID, UN, INI, FIM, NOTA, ST, POR] = ['Block ID', 'Unidade', 'Início', 'Última noite', 'Nota (Guesty)', 'Status', 'Criado por'].map(c);
+  const [ID, UN, INI, FIM, NOTA, ST, POR, LID] = ['Block ID', 'Unidade', 'Início', 'Última noite', 'Nota (Guesty)', 'Status', 'Criado por', 'Listing ID'].map(c);
   const REGRA = Math.max(c('Regra (prioridade)'), c('Regra nº'));   // outra regra já classificou → não cobra
   const out = [];
   for (const r of base.slice(1)) {
@@ -72,8 +73,8 @@ export function pendenciasAmbiguas(base, detecta, hoje, excluir = []) {
     if (intocavel(r[NOTA], r[POR])) continue;
     const a = detecta(String(r[NOTA] || '')); if (!a) continue;
     const por = String(r[POR] || '').trim().toLowerCase();
-    out.push({ id: r[ID], un: r[UN], ini: String(r[INI] || ''), fim: String(r[FIM] || ''), nota: String(r[NOTA] || '').replace(/\s+/g, ' ').slice(0, 60), mot: '',
-      problema: `nota ambígua ("${a.kw}") — não dá para saber o motivo`, opcoes: a.opcoes, por, humano: /@360suites\.com\.br$/.test(por) && !ex.has(por) });
+    out.push({ id: r[ID], lid: LID >= 0 ? r[LID] : '', un: r[UN], ini: String(r[INI] || ''), fim: String(r[FIM] || ''), nota: String(r[NOTA] || '').replace(/\s+/g, ' ').slice(0, 60), notaInteira: String(r[NOTA] || ''), mot: '',
+      problema: `nota ambígua ("${a.kw}") — não dá para saber o motivo`, opcoes: (a.opcoes || []).map(o => preencheCodigo(o, r[NOTA])), por, humano: /@360suites\.com\.br$/.test(por) && !ex.has(por) });
   }
   return out;
 }

@@ -10,6 +10,7 @@ import { lerAbaTime, chavesTime, mudou, mensagemTime } from './detalhado.js';
 import { segmento, ABAS } from './distribui.js';
 import { pendencias, pendenciasAmbiguas, mensagemPessoa, mensagemCanal, paraEscalar, mensagemEscala, lerAvisos } from './semclass.js';
 import { leOficial, notaAmbigua } from './regras-oficial.js';
+import { extraiCodigo, ehEarlyCheckout, lateOuEarly, notaLateEarly } from './codigo-reserva.js';
 import { analisa, mensagem as msgMnt } from './manutencao.js';
 import { bloqueioSobreReserva, reservasSobrepostas, mensagem as msgRes, chavesReservas } from './reservas.js';
 import { offboardedAtivos, paraInativar, mensagem, chaves, sobrepoe, curta } from './tratativas.js';
@@ -162,7 +163,22 @@ try {
   try {
     const { ambiguas } = await leOficial(sh, env('REGRAS_OFICIAL_ID', undefined));
     const ja = new Set(pend.map(b => b.id)), amb = pendenciasAmbiguas(base, n => notaAmbigua(n, ambiguas), hoje, EXCLUIR).filter(b => !ja.has(b.id));
-    pend.push(...amb); log(`Notas ambíguas: ${amb.length}`);
+    // "early check-out" não existe: acha a reserva citada na nota e decide pela data (depois da reserva = late check-out; antes = early check-in)
+    let resolvidas = 0;
+    for (const b of amb.filter(x => ehEarlyCheckout(x.notaInteira))) {
+      const cod = extraiCodigo(b.notaInteira); if (!cod) continue;
+      try {
+        const f = encodeURIComponent(JSON.stringify([{ field: 'confirmationCode', operator: '$eq', value: cod }]));
+        const r = await g.get(`/reservations?fields=confirmationCode%20checkIn%20checkOut%20listingId&limit=5&filters=${f}`);
+        const res = (r.results || []).map(x => ({ lid: x.listingId, in: String(x.checkIn).slice(0, 10), out: String(x.checkOut).slice(0, 10) }))
+          .find(x => !b.lid || x.lid === b.lid);
+        const tipo = lateOuEarly(b, res); if (!tipo) continue;
+        b.opcoes = [notaLateEarly(tipo, cod)];
+        b.problema = `"early check-out" não existe — pela data da reserva ${cod} é ${tipo === 'LATE' ? 'late check-out' : 'early check-in'}; motivo Outro`;
+        resolvidas++;
+      } catch (e) { log(`⚠️ reserva ${cod} não consultada: ${e.message}`); }
+    }
+    pend.push(...amb); log(`Notas ambíguas: ${amb.length} (${resolvidas} early check-out resolvidos pela reserva)`);
   } catch (e) { log(`⚠️ Notas ambíguas não verificadas: ${e.message}`); }
   const avisos = lerAvisos((estS[0] || [])[0], hoje), antesS = new Set(Object.keys(avisos));
   // lembrete: segunda-feira e no máximo 1 por semana (B16 guarda a data do último envio de mensagens privadas)
