@@ -14,7 +14,7 @@ test('agrupa por motivo e por prédio com qtd e noites, do maior para o menor', 
 });
 test('painel: indicadores, seções e linha do histórico', () => {
   const { painel, base, hist } = montaPainel({ rows }, { hoje: '2026-12-04', ind: { inventario: 100, bloqueadasHoje: 5, noitesDisp: 3100, noitesBloq: 155 }, geradoEm: 'x' });
-  assert.ok(painel.some(r => r[0] === 'Edifícios (ativos hoje) · 2'));
+  assert.ok(painel.some(r => r[0] === 'Edifícios com mais bloqueios hoje'));
   assert.equal(base.length, rows.length + 1);
   assert.equal(hist.length, CAB_HIST.length);
   assert.deepEqual(hist.slice(0, 4), ['04/12/2026', 100, 5, 0.05]);
@@ -36,4 +36,10 @@ test('gravaPainel recria o painel e grava o histórico na linha do dia', async (
   const linha = await gravaPainel(sh, montaPainel({ rows }, { hoje: '2026-12-04' }), CAB_HIST);
   assert.equal(linha, 3);
   assert.deepEqual(chamadas[0], ['batch', ['deleteSheet', 'addSheet', 'addSheet']]);
+  assert.ok(chamadas.some(c => c[0] === 'clear'));
+});
+
+test('motivo Outro: responsável é sempre Reservas / Atendimento', async () => {
+  const { RESP } = await import('../src/email.js');
+  assert.equal(RESP([R('X', 'HT', 'Other', 2)]), 'Reservas / Atendimento');
 });

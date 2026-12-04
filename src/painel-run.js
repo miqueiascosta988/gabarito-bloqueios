@@ -13,6 +13,7 @@ export async function gravaPainel(sh, { painel, base, hist }, cabHist, id = PAIN
   if (!tem.has(IDS.hist)) req.push({ addSheet: { properties: { sheetId: IDS.hist, title: 'Histórico', index: 1, gridProperties: { rowCount: 2000, columnCount: 20, frozenRowCount: 1 } } } });
   await sh.api.spreadsheets.batchUpdate({ spreadsheetId: id, requestBody: { requests: req } });
   await sh.api.spreadsheets.values.clear({ spreadsheetId: id, range: "'Base painel'!A1:Q2000" });
+  if (tem.has(IDS.hist)) await sh.api.spreadsheets.values.clear({ spreadsheetId: id, range: `'Histórico'!${String.fromCharCode(65 + cabHist.length)}1:Z2000` });  // colunas antigas
   // histórico: substitui a linha do dia, se já existir
   const [h] = await sh.ler(id, ["'Histórico'!A1:A2000"]);
   let linha = (h || []).findIndex(r => r[0] === hist[0]) + 1;
@@ -23,7 +24,7 @@ export async function gravaPainel(sh, { painel, base, hist }, cabHist, id = PAIN
   const fmt = [negrito(IDS.painel, 0, 1), negrito(IDS.base, 0, 1), negrito(IDS.hist, 0, 1),
     { repeatCell: { range: { sheetId: IDS.painel, startRowIndex: 0, endRowIndex: 1, startColumnIndex: 0, endColumnIndex: 1 }, cell: { userEnteredFormat: { textFormat: { bold: true, fontSize: 14 } } }, fields: 'userEnteredFormat.textFormat' } },
     { repeatCell: { range: { sheetId: IDS.hist, startRowIndex: 1, startColumnIndex: 3, endColumnIndex: 4 }, cell: { userEnteredFormat: { numberFormat: { type: 'PERCENT', pattern: '0.0%' } } }, fields: 'userEnteredFormat.numberFormat' } },
-    { repeatCell: { range: { sheetId: IDS.hist, startRowIndex: 1, startColumnIndex: 6, endColumnIndex: 7 }, cell: { userEnteredFormat: { numberFormat: { type: 'PERCENT', pattern: '0.0%' } } }, fields: 'userEnteredFormat.numberFormat' } },
+    { repeatCell: { range: { sheetId: IDS.hist, startRowIndex: 1, startColumnIndex: 5, endColumnIndex: 6 }, cell: { userEnteredFormat: { numberFormat: { type: 'PERCENT', pattern: '0.0%' } } }, fields: 'userEnteredFormat.numberFormat' } },
     { updateDimensionProperties: { range: { sheetId: IDS.painel, dimension: 'COLUMNS', startIndex: 0, endIndex: 3 }, properties: { pixelSize: 260 }, fields: 'pixelSize' } }];
   painel.forEach((r, i) => { if (r.length === 1 && i > 1 && r[0]) fmt.push(negrito(IDS.painel, i, i + 1)); else if (painel[i - 1]?.length === 1 && painel[i - 1][0] && r.length > 1) fmt.push(negrito(IDS.painel, i, i + 1)); });
   await sh.api.spreadsheets.batchUpdate({ spreadsheetId: id, requestBody: { requests: fmt } });
