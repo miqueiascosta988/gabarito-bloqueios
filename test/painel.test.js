@@ -19,8 +19,9 @@ test('painel: indicadores, seções e linha do histórico', () => {
   assert.equal(hist.length, CAB_HIST.length);
   assert.deepEqual(hist.slice(0, 4), ['04/12/2026', 100, 5, 0.05]);
 });
-test('inventário: só Status Guesty = Ativa, sem exclusões', () => {
-  assert.equal(leInventario([['ID1', 'IP10', 'Ativa'], ['ID2', 'HT1', 'Ativa'], ['ID3', 'X', 'Em Distrato']]).size, 2);
+test('inventário: Status Ativa sem Operação Própria', () => {
+  const inv = leInventario([['ID1', 'IP10', 'Ativa'], ['ID2', 'HT1', 'Ativa'], ['ID3', 'X', 'Em Distrato']]);
+  assert.equal(inv.size, 1); assert.equal(inv.opPropria, 1);
 });
 test('motivo da planilha (rótulo da tela) vira o valor da API', () => {
   assert.equal(paraApi('Maintenance Issues'), 'Maintenance');
