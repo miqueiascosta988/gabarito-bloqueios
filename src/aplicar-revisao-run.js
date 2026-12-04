@@ -12,6 +12,13 @@ const simular = env('APLICAR_SIMULAR') === 'sim';
 
 try {
   const sh = await criaSheets();
+  // Na fase B automática só aplica se o dia foi aprovado: B1 = OK e D1 = hoje.
+  if (env('APLICAR_EXIGE_OK') === 'sim') {
+    const [cab] = await sh.ler(REV, ['Revisão!A1:D1']);
+    const c = (cab || [])[0] || [], d1 = String(c[3] || '').trim(), m = d1.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+    const iso = m ? `${m[3]}-${m[2]}-${m[1]}` : d1.slice(0, 10), hoje = agoraSP().slice(0, 10);
+    if (String(c[1] || '').trim().toUpperCase() !== 'OK' || iso !== hoje) { console.log(`Revisão de hoje não aprovada (B1="${c[1] || ''}", D1="${d1}") → nada aplicado.`); process.exit(0); }
+  }
   const [rev] = await sh.ler(REV, ['Revisão!A4:T']);
   const [mae] = await sh.ler(CFG.planilha, ['Bloqueios!A1:K']);
   const [tk] = await sh.ler(CFG.tokensPlanilha, [`${CFG.tokensAba}!A1:Z`]);

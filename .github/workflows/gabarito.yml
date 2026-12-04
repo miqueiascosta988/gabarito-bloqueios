@@ -1,12 +1,14 @@
 name: Gabarito de bloqueios (diário)
 
 on:
+  schedule:
+    - cron: '30 19 * * 1-5'   # 16:30 em São Paulo (seg–sex): fase B = aplicar revisão aprovada + e-mail
   workflow_dispatch:
     inputs:
       etapa:
         description: 'O que rodar'
         type: choice
-        options: ['gabarito', 'vf', 'gabarito + vf', 'gov', 'gov (simular)', 'slack', 'slack (simular)', 'tratativas', 'tratativas (simular)', 'email', 'email (simular)', 'respostas', 'aplicar revisão', 'aplicar revisão (simular)']
+        options: ['gabarito', 'vf', 'gabarito + vf', 'gov', 'gov (simular)', 'slack', 'slack (simular)', 'tratativas', 'tratativas (simular)', 'email', 'email (simular)', 'respostas', 'aplicar revisão', 'aplicar revisão (simular)', 'fase b']
         default: 'gabarito'
       modo:
         description: 'Forçar modo (vazio = usa Painel!B3)'
@@ -45,9 +47,10 @@ jobs:
       EMAIL_TESTE: ${{ vars.EMAIL_TESTE }}
       EMAIL_SIMULAR: ${{ inputs.etapa == 'email (simular)' && 'sim' || '' }}
       APLICAR_SIMULAR: ${{ inputs.etapa == 'aplicar revisão (simular)' && 'sim' || '' }}
+      APLICAR_EXIGE_OK: ${{ (github.event_name == 'schedule' || inputs.etapa == 'fase b') && 'sim' || '' }}
       DIAG_UNIDADES: ${{ vars.DIAG_UNIDADES }}
       MODO_FORCADO: ${{ inputs.modo }}
-      ETAPA: ${{ github.event_name == 'schedule' && (github.event.schedule == '0 14 * * *' && 'slack' || (github.event.schedule == '0 13 * * *' && 'vf' || 'gabarito')) || inputs.etapa }}
+      ETAPA: ${{ github.event_name == 'schedule' && (github.event.schedule == '30 19 * * 1-5' && 'fase b' || (github.event.schedule == '0 14 * * *' && 'slack' || (github.event.schedule == '0 13 * * *' && 'vf' || 'gabarito'))) || inputs.etapa }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -81,3 +84,10 @@ jobs:
       - name: Aplicar revisão aprovada (Guesty)
         if: startsWith(env.ETAPA, 'aplicar revisão')
         run: node src/aplicar-revisao-run.js
+      - name: Fase B – aplicar o que foi aprovado (só com B1 = OK e D1 = hoje)
+        if: env.ETAPA == 'fase b'
+        continue-on-error: true
+        run: node src/aplicar-revisao-run.js
+      - name: Fase B – e-mail do dia (revisado se B1 = OK)
+        if: env.ETAPA == 'fase b'
+        run: node src/email-run.js
