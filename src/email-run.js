@@ -2,7 +2,8 @@
 // EMAIL_MODO=OFICIAL envia a EMAIL_PARA/EMAIL_CC; qualquer outro valor (padrão) = TESTE, só para EMAIL_TESTE.
 import { CFG, hojeSP, agoraSP } from './config.js';
 import { criaSheets } from './sheets.js';
-import { montaLinhas, montaEmail, montaEmailSimples, leInventario, indicadores } from './email.js';
+import { montaLinhas, montaEmail, montaEmailSimples, leInventario, indicadores, montaPainel, CAB_HIST } from './email.js';
+import { gravaPainel } from './painel-run.js';
 
 const env = (k, d = '') => (process.env[k] ?? '').trim() || d;
 const lista = s => s.split(/[;,\s]+/).map(x => x.trim()).filter(x => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
@@ -34,10 +35,15 @@ try {
   const revisado = String(rev[1] || '').trim().toUpperCase() === 'OK' && isoDe(rev[3]) === hoje;
   const marca = String(rev[5] || '');
   if (!forcar && marca.includes(dm) && marca.includes(modo)) { console.log(`E-mail ${modo} de hoje já enviado (${marca}) → nada a fazer.`); process.exit(0); }
-  const { assunto, html, n } = (env('EMAIL_LAYOUT').toLowerCase() === 'simples' ? montaEmailSimples : montaEmail)(base, { hoje, teste: !oficial, revisado, geradoEm: agoraSP(), ind,
+  const { assunto, html, n } = (env('EMAIL_LAYOUT').toLowerCase() === 'detalhado' ? montaEmail : montaEmailSimples)(base, { hoje, teste: !oficial, revisado, geradoEm: agoraSP(), ind,
     logoUrl: env('EMAIL_LOGO_URL', 'https://raw.githubusercontent.com/miqueiascosta988/gabarito-bloqueios/main/assets/logo-360.png'),
     painelUrl: 'https://docs.google.com/spreadsheets/d/1D2NTisJXnlwv7ywgcXPu8kKEnbqwPLVc9jttEuqsF88/edit#gid=70001' });
   console.log(`E-mail ${oficial ? 'OFICIAL' : 'TESTE'}: ${assunto}`, n, 'excluídos', base.excl, `para ${to.length}, cc ${cc.length}`);
+  // painel da planilha (Painel diário + Base painel + Histórico); falha aqui não impede o e-mail
+  if (!simular && env('PAINEL') !== 'nao') {
+    try { const l = await gravaPainel(sh, montaPainel(base, { hoje, ind, geradoEm: agoraSP() }), CAB_HIST); console.log(`Painel atualizado (Histórico linha ${l}).`); }
+    catch (e) { console.warn('Não atualizei o painel:', String(e.message || e).slice(0, 200)); }
+  }
   if (simular) { console.log('EMAIL_SIMULAR=sim → não enviado'); process.exit(0); }
   const r = await fetch(hook, { method: 'POST', headers: { 'Content-Type': 'application/json; charset=utf-8' },
     body: JSON.stringify({ to, cc, subject: assunto, html }) });

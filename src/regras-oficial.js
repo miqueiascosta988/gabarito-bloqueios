@@ -1,3 +1,4 @@
+import { paraApi } from './motivo-api.js';
 // Planilha de Regras OFICIAL (Gabarito_de_Bloqueios_360_Suites_v3_0 FINAL, aba "Regras").
 // É a fonte única: a cada gabarito ela é copiada para a aba Regras da planilha mãe (layout antigo A–I),
 // que continua existindo e sendo lida pelo resto do código.
@@ -18,8 +19,7 @@ export function converteOficial(valores) {
   for (const k of ['p', 'kw', 'cat', 'mot', 'ativa']) if (c[k] < 0) throw new Error(`Regras oficial: coluna "${k}" não encontrada no cabeçalho`);
   const v0 = (r, k) => (c[k] >= 0 ? String(r[c[k]] ?? '').trim() : '');
   // A planilha usa o rótulo "Offboarding"; o valor que a API da Guesty grava/retorna é "Offboarded".
-  const API = { offboarding: 'Offboarded' };
-  const v = (r, k) => { const x = v0(r, k); return k === 'mot' ? (API[x.toLowerCase()] || x) : x; };
+  const v = (r, k) => { const x = v0(r, k); return k === 'mot' ? paraApi(x) : x; };
   const mae = [], ambiguas = [], padrao = [];
   for (const r of valores.slice(1)) {
     const kw = v(r, 'kw'); if (!kw || !v(r, 'p')) continue;
