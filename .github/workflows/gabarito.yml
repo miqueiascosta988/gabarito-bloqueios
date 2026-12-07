@@ -1,8 +1,5 @@
 name: Gabarito de bloqueios (diário)
 
-on:
-  schedule:
-    - cron: '30 19 * * 1-5'   # 16:30 em São Paulo (seg–sex): fase B = aplicar revisão aprovada + e-mail
   workflow_dispatch:
     inputs:
       etapa:
