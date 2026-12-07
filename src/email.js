@@ -219,26 +219,28 @@ ${painelUrl ? `<tr><td style="padding:22px 28px 0"><a href="${e(painelUrl)}" sty
 const brd = iso => iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '';
 export const CAB_HIST = ['Data', 'Inventário ativo', 'Unidades bloqueadas', '% bloqueado', 'Noites bloqueadas no mês', '% das noites do mês', 'Iniciados no dia', 'Finalizados no dia'];
 export function montaPainel({ rows }, { hoje, ind = null, geradoEm = '' }) {
-  const { at, lib, ent, am, fut } = situacao(rows), p = (n, d) => (d ? Math.round(n * 1000 / d) / 10 : 0);
-  const L = [], sec = t => { L.push([]); L.push([t]); };
-  L.push([`Bloqueios | ${brd(hoje)}`]);
-  L.push([`Atualizado em ${geradoEm}. Unidades na aba "Base painel"; evolução dia a dia na aba "Histórico".`]);
-  sec('Resumo do dia');
-  L.push(['Inventário ativo', 'Unidades bloqueadas', '% bloqueado', 'Noites bloqueadas no mês', '% das noites', 'Iniciados', 'Finalizados', 'Ativos amanhã']);
-  L.push([ind?.inventario ?? '', ind?.bloqueadasHoje ?? '', ind ? `${fmt(p(ind.bloqueadasHoje, ind.inventario), 1)}%` : '', ind?.noitesBloq ?? '', ind ? `${fmt(p(ind.noitesBloq, ind.noitesDisp), 1)}%` : '', ent.length, lib.length, am.length]);
-  sec(`Ativos hoje por motivo · ${at.length}`);
-  L.push(['Motivo', 'Responsável pela tratativa', 'Bloqueios', 'Noites']);
-  porMotivo(at).forEach(g => L.push([g.nome, g.resp, g.qtd, g.noites]));
-  sec('Edifícios com mais bloqueios hoje');
-  L.push(['Edifício', 'Responsável pela tratativa', 'Bloqueios', 'Noites']);
-  porPredio(at).slice(0, 10).forEach(g => L.push([g.predio, g.resp, g.qtd, g.noites]));
-  sec(`Próximos 7 dias · ${fut.length}`);
-  L.push(['Motivo', 'Responsável pela tratativa', 'Bloqueios', 'Noites']);
-  porMotivo(fut).forEach(g => L.push([g.nome, g.resp, g.qtd, g.noites]));
+  const { at, lib, ent, am, fut } = situacao(rows), p = (n, d) => (d ? Math.round(n * 1000 / d) / 10 : 0), pc = (n, d) => `${fmt(p(n, d), 1)}%`;
+  const resp = r => RESP_MOTIVO[r.mot] || r.time;
+  // Resumo: números do dia + o que cada time tem para tratar
+  const R = [[`Bloqueios | ${brd(hoje)}`], [`Atualizado em ${geradoEm}. Inventário 360 Suítes (sem Operação Própria/Vabimob). Integração e Saída não contam como bloqueio.`], [],
+    ['Inventário ativo', 'Unidades bloqueadas', '% bloqueado', 'Noites bloqueadas no mês', '% das noites', 'Iniciados hoje', 'Finalizados hoje', 'Ativos amanhã'],
+    [ind?.inventario ?? '', ind?.bloqueadasHoje ?? '', ind ? pc(ind.bloqueadasHoje, ind.inventario) : '', ind?.noitesBloq ?? '', ind ? pc(ind.noitesBloq, ind.noitesDisp) : '', ent.length, lib.length, am.length],
+    [], ['O que cada time tem para tratar'], ['Responsável', 'Ativos hoje', 'Noites (ativos)', 'Finalizados hoje', 'Entram em 7 dias', 'Com pendência']];
+  const times = [...new Set([...at, ...lib, ...fut].map(resp))].sort();
+  times.map(t => { const f = l => l.filter(r => resp(r) === t); return [t, f(at).length, f(at).reduce((s, r) => s + r.noites, 0), f(lib).length, f(fut).length, f(at).filter(r => r.pend).length]; })
+    .sort((a, b) => b[1] - a[1]).forEach(l => R.push(l));
+  R.push(['Total', at.length, at.reduce((s, r) => s + r.noites, 0), lib.length, fut.length, at.filter(r => r.pend).length]);
+  // Painel diário: por motivo, edifícios e próximos dias
+  const L = [[`Painel do dia | ${brd(hoje)}`], []];
+  const bloco = (t, cab, linhas) => { L.push([t]); L.push(cab); linhas.forEach(l => L.push(l)); if (!linhas.length) L.push(['Nenhum']); L.push([]); };
+  bloco(`Ativos hoje por motivo · ${at.length}`, ['Motivo', 'Responsável pela tratativa', 'Bloqueios', 'Noites'], porMotivo(at).map(g => [g.nome, g.resp, g.qtd, g.noites]));
+  bloco('Edifícios com mais bloqueios hoje', ['Edifício', 'Responsável pela tratativa', 'Bloqueios', 'Noites'], porPredio(at).slice(0, 10).map(g => [g.predio, g.resp, g.qtd, g.noites]));
+  bloco(`Finalizados hoje · ${lib.length}`, ['Motivo', 'Responsável pela tratativa', 'Bloqueios', 'Noites'], porMotivo(lib).map(g => [g.nome, g.resp, g.qtd, g.noites]));
+  bloco(`Próximos 7 dias · ${fut.length}`, ['Motivo', 'Responsável pela tratativa', 'Bloqueios', 'Noites'], porMotivo(fut).map(g => [g.nome, g.resp, g.qtd, g.noites]));
   const ordem = { 'Libera hoje': 1, 'Entra hoje': 2, 'Em andamento': 3, 'Entra amanhã': 4, 'Próximos 7 dias': 5 };
-  const base = [['Situação', 'Unidade', 'Edifício', 'Início', 'Fim', 'Noites', 'Motivo', 'Responsável', 'Nota'],
-    ...[...rows].sort((a, b) => (ordem[a.sit] || 9) - (ordem[b.sit] || 9) || a.predio.localeCompare(b.predio) || a.un.localeCompare(b.un))
-      .map(r => [r.sit, r.un, r.predio, brd(r.ini), brd(r.fim), r.noites, motivo(r.mot)[0], RESP_MOTIVO[r.mot] || r.time, r.nota])];
-  const hist = [brd(hoje), ind?.inventario ?? '', ind?.bloqueadasHoje ?? '', ind ? p(ind.bloqueadasHoje, ind.inventario) / 100 : '', ind?.noitesBloq ?? '', ind ? p(ind.noitesBloq, ind.noitesDisp) / 100 : '', ent.length, lib.length];
-  return { painel: L, base, hist };
+  const base = [['Responsável', 'Situação', 'Unidade', 'Edifício', 'Início', 'Fim', 'Noites', 'Motivo', 'Pendência', 'Nota'],
+    ...[...rows].sort((a, b) => resp(a).localeCompare(resp(b)) || (ordem[a.sit] || 9) - (ordem[b.sit] || 9) || a.un.localeCompare(b.un))
+      .map(r => [resp(r), r.sit, r.un, r.predio, brd(r.ini), brd(r.fim), r.noites, motivo(r.mot)[0], r.pend || '', r.nota])];
+  const hist = [brd(hoje), ind?.inventario ?? '', ind?.bloqueadasHoje ?? '', ind ? +(p(ind.bloqueadasHoje, ind.inventario) / 100).toFixed(4) : '', ind?.noitesBloq ?? '', ind ? +(p(ind.noitesBloq, ind.noitesDisp) / 100).toFixed(4) : '', ent.length, lib.length];
+  return { resumo: R, painel: L, base, hist };
 }

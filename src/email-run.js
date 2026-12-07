@@ -3,7 +3,7 @@
 import { CFG, hojeSP, agoraSP } from './config.js';
 import { criaSheets } from './sheets.js';
 import { montaLinhas, montaEmail, montaEmailSimples, leInventario, indicadores, montaPainel, CAB_HIST } from './email.js';
-import { gravaPainel } from './painel-run.js';
+import { gravaPainel, PAINEL_ID } from './painel-run.js';
 
 const env = (k, d = '') => (process.env[k] ?? '').trim() || d;
 const lista = s => s.split(/[;,\s]+/).map(x => x.trim()).filter(x => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
@@ -37,7 +37,7 @@ try {
   if (!forcar && marca.includes(dm) && marca.includes(modo)) { console.log(`E-mail ${modo} de hoje já enviado (${marca}) → nada a fazer.`); process.exit(0); }
   const { assunto, html, n } = (env('EMAIL_LAYOUT').toLowerCase() === 'detalhado' ? montaEmail : montaEmailSimples)(base, { hoje, teste: !oficial, revisado, geradoEm: agoraSP(), ind,
     logoUrl: env('EMAIL_LOGO_URL', 'https://raw.githubusercontent.com/miqueiascosta988/gabarito-bloqueios/main/assets/logo-360.png'),
-    painelUrl: 'https://docs.google.com/spreadsheets/d/1D2NTisJXnlwv7ywgcXPu8kKEnbqwPLVc9jttEuqsF88/edit#gid=70001' });
+    painelUrl: `https://docs.google.com/spreadsheets/d/${PAINEL_ID}/edit` });
   console.log(`E-mail ${oficial ? 'OFICIAL' : 'TESTE'}: ${assunto}`, n, 'excluídos', base.excl, `para ${to.length}, cc ${cc.length}`);
   // painel da planilha (Painel diário + Base painel + Histórico); falha aqui não impede o e-mail
   if (!simular && env('PAINEL') !== 'nao') {

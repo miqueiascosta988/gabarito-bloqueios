@@ -15,6 +15,8 @@ test('agrupa por motivo e por prédio com qtd e noites, do maior para o menor', 
 test('painel: indicadores, seções e linha do histórico', () => {
   const { painel, base, hist } = montaPainel({ rows }, { hoje: '2026-12-04', ind: { inventario: 100, bloqueadasHoje: 5, noitesDisp: 3100, noitesBloq: 155 }, geradoEm: 'x' });
   assert.ok(painel.some(r => r[0] === 'Edifícios com mais bloqueios hoje'));
+  const { resumo } = montaPainel({ rows }, { hoje: '2026-12-04' });
+  assert.ok(resumo.some(r => r[0] === 'Total'));
   assert.equal(base.length, rows.length + 1);
   assert.equal(hist.length, CAB_HIST.length);
   assert.deepEqual(hist.slice(0, 4), ['04/12/2026', 100, 5, 0.05]);
@@ -36,7 +38,7 @@ test('gravaPainel recria o painel e grava o histórico na linha do dia', async (
     ler: async () => [[['Data'], ['03/12/2026'], ['04/12/2026']]], escrever: async (id, d) => chamadas.push(['escrever', d.map(x => x.range)]) };
   const linha = await gravaPainel(sh, montaPainel({ rows }, { hoje: '2026-12-04' }), CAB_HIST);
   assert.equal(linha, 3);
-  assert.deepEqual(chamadas[0], ['batch', ['deleteSheet', 'addSheet', 'addSheet']]);
+  assert.deepEqual(chamadas[0], ['batch', ['addSheet', 'addSheet']]);
   assert.ok(chamadas.some(c => c[0] === 'clear'));
 });
 
