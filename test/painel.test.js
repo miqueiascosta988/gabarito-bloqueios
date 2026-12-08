@@ -46,3 +46,13 @@ test('motivo Outro: responsável é sempre Reservas / Atendimento', async () => 
   const { RESP } = await import('../src/email.js');
   assert.equal(RESP([R('X', 'HT', 'Other', 2)]), 'Reservas / Atendimento');
 });
+
+test('SLA: fora, vence hoje e sem SLA; responsável por categoria', async () => {
+  const { statusSla, filaPorTime, respDe } = await import('../src/email.js');
+  assert.equal(statusSla({ cat: 'MANUTENÇÃO', mot: 'Maintenance', diasAberto: 5 }).st, 'fora');
+  assert.equal(statusSla({ cat: 'LIMPEZA', mot: 'Cleaning', diasAberto: 1 }).st, 'vence hoje');
+  assert.equal(statusSla({ cat: 'PROPRIETÁRIO', mot: 'Owner block', diasAberto: 90 }).st, 'sem SLA');
+  assert.equal(respDe({ cat: 'REFORMA LONGA', mot: 'Other', time: 'X' }), 'Manutenção');
+  const f = filaPorTime([{ cat: 'MANUTENÇÃO', mot: 'Maintenance', time: 'Manutenção', diasAberto: 9 }, { cat: 'TROCA', mot: 'Other', time: 'Y', diasAberto: 1 }]);
+  assert.deepEqual(f.map(x => [x.time, x.ativos, x.fora.length]), [['Manutenção', 1, 1], ['Reservas / Atendimento', 1, 0]]);
+});

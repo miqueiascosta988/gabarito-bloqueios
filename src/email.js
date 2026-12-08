@@ -149,10 +149,47 @@ ${painelUrl ? `<tr><td style="padding:24px 28px 0"><a href="${e(painelUrl)}" sty
   return { assunto: `${teste ? '[TESTE] ' : ''}${titulo}${revisado ? '' : ' · não revisado'} · ${at.length} ativos`, html, n: { ativos: at.length, liberados: lib.length, entram: ent.length, amanha: am.length, pendencias: pend.length } };
 }
 
+// ---------- SLA por tipo de bloqueio (proposta; dias corridos desde o início do bloqueio) ----------
+// dias = prazo para liberar a unidade (ou rever o prazo, nos casos longos). null = sem SLA (decisão do proprietário/comercial).
+export const SLA = [
+  [/LIMPEZA/, 1, 'Limpeza: liberar no mesmo dia', 'Limpeza'],
+  [/LATE CHECKOUT|EARLY CHECK|OCUPADA|PRORROGA/, 1, 'Hóspede: até o check-out combinado', 'Late check-out / early check-in / prorrogação'],
+  [/TROCA|ATENDIMENTO|RESERVA/, 2, 'Troca/atendimento: resolver em até 2 dias', 'Troca de unidade / atendimento'],
+  [/EMERG/, 2, 'Fora de serviço: plano de ação em até 2 dias', 'Fora de serviço (emergência)'],
+  [/REFORMA LONGA|SEM MOB/, 30, 'Reforma longa/sem mobília: cronograma revisto a cada 30 dias', 'Reforma longa / sem mobília'],
+  [/REFORMA/, 30, 'Reforma: até 30 dias', 'Reforma'],
+  [/CONDOM/, 7, 'Condomínio: retorno do condomínio em até 7 dias', 'Condomínio'],
+  [/MANUTEN|VISTORIA/, 3, 'Manutenção: corrigir em até 3 dias', 'Manutenção / vistoria'],
+  [/PROPRIET|LOCA[CÇ][AÃ]O LONGA|VENDA|COMERCIAL/, null, 'Sem SLA: decisão do proprietário ou comercial', 'Proprietário / locação longa / venda / comercial'],
+];
+const SLA_MOT = { 'Maintenance': 3, 'Cleaning': 1, 'Other': 2, 'Emergency out of order': 2, '': 1 };
+export function slaDe(r) {
+  const c = String(r.cat || '').toUpperCase();
+  for (const [re, d, txt] of SLA) if (re.test(c)) return { dias: d, txt };
+  const d = r.mot in SLA_MOT ? SLA_MOT[r.mot] : null;
+  return { dias: d, txt: d == null ? 'Sem SLA' : r.mot ? `${motivo(r.mot)[0]}: até ${d} dia(s)` : 'Sem motivo: classificar em 1 dia' };
+}
+// situação de SLA de um bloqueio ativo: dentro / vence hoje / fora (dias em aberto contam o dia de início)
+export function statusSla(r) {
+  const { dias, txt } = slaDe(r), aberto = r.diasAberto || 0;
+  const st = dias == null ? 'sem SLA' : aberto > dias ? 'fora' : aberto === dias ? 'vence hoje' : 'dentro';
+  return { dias, txt, aberto, st, atraso: dias == null ? 0 : Math.max(0, aberto - dias) };
+}
+export function filaPorTime(at) {
+  const resp = respDe, g = new Map();
+  for (const r of at) { const t = resp(r); if (!g.has(t)) g.set(t, []); g.get(t).push({ ...r, sla: statusSla(r) }); }
+  return [...g.entries()].map(([time, l]) => ({ time, ativos: l.length, fora: l.filter(x => x.sla.st === 'fora'), hoje: l.filter(x => x.sla.st === 'vence hoje'),
+    semSla: l.filter(x => x.sla.st === 'sem SLA').length, maisAntigo: Math.max(0, ...l.map(x => x.sla.aberto)) }))
+    .sort((a, b) => b.fora.length - a.fora.length || b.ativos - a.ativos);
+}
+
 // ---------- Agregações (e-mail e painel) ----------
 // Responsável fixo por motivo da Guesty (vale sobre o time da nota). Outro = assunto de hóspede/reserva.
 export const RESP_MOTIVO = { 'Other': 'Reservas / Atendimento' };
-export const RESP = l => [...new Set(l.flatMap(r => RESP_MOTIVO[r.mot] ? [RESP_MOTIVO[r.mot]] : [r.time, ...String(r.apoio || '').split(' + ')]).filter(Boolean))].join(', ');
+// Categoria vence o motivo: reforma longa é obra (Manutenção, regra 1100) e sem mobília é Implantação (regras 1104/1105).
+export const RESP_CAT = [[/REFORMA LONGA/, 'Manutenção'], [/SEM MOB/, 'Implantação']];
+export const respDe = r => (RESP_CAT.find(([re]) => re.test(String(r.cat || '').toUpperCase())) || [])[1] || RESP_MOTIVO[r.mot] || r.time;
+export const RESP = l => [...new Set(l.flatMap(r => respDe(r) !== r.time ? [respDe(r)] : [r.time, ...String(r.apoio || '').split(' + ')]).filter(Boolean))].join(', ');
 export function porMotivo(rs) {
   const g = new Map(); for (const r of rs) { if (!g.has(r.mot)) g.set(r.mot, []); g.get(r.mot).push(r); }
   return [...g.entries()].map(([k, l]) => ({ mot: k, nome: motivo(k)[0], rep: motivo(k)[1], qtd: l.length, noites: l.reduce((s, r) => s + (r.noites || 0), 0), resp: RESP(l), pend: l.filter(r => r.pend).length }))
@@ -188,6 +225,18 @@ export function montaEmailSimples({ rows }, { hoje, logoUrl, painelUrl, teste = 
 <div style="font-size:11px;color:${C};padding:2px 0 8px">${sub}</div>${corpo}</td></tr>`;
   const cx = (n, l, cor = D) => `<td width="33%" align="center" style="padding:14px 6px;border:1px solid ${LINHA};border-radius:8px"><div style="font-size:26px;font-weight:600;color:${cor};line-height:1">${n}</div><div style="font-size:11px;color:${C};padding-top:6px">${l}</div></td>`;
   const big = (n, l, cor = D) => `<td width="33%" align="center" style="padding:14px 4px"><div style="font-size:28px;font-weight:600;color:${cor};line-height:1">${n}</div><div style="font-size:12px;color:${C};padding-top:6px">${l}</div></td>`;
+  const fila = filaPorTime(at);
+  const sem = fila.length ? '' : nenhum;
+  const linhaTime = f => `<tr>${tdS(`<b>${e(f.time)}</b>`, 'left', 'width:34%')}${tdS(f.ativos, 'center')}${tdS(f.fora.length ? `<b style="color:${M}">${f.fora.length}</b>` : '0', 'center')}${tdS(f.hoje.length, 'center')}${tdS(f.maisAntigo + ' d', 'center')}</tr>`;
+  const atrasados = fila.filter(f => f.fora.length).map(f => `<div style="font-size:12.5px;line-height:1.6;padding:6px 0;border-top:1px solid ${LINHA}"><b>${e(f.time)}</b> <span style="color:${C}">· ${f.fora.length} fora do SLA</span><br>${
+    f.fora.sort((x, y) => y.sla.atraso - x.sla.atraso).slice(0, 8).map(x => `${e(x.un)} <span style="color:${C}">(${x.sla.aberto} d de ${x.sla.dias} d · ${e(motivo(x.mot)[0])})</span>`).join(' · ')}${f.fora.length > 8 ? ` <span style="color:${C}">+ ${f.fora.length - 8} no painel</span>` : ''}</div>`).join('');
+  const ataque = `<tr><td style="padding:22px 28px 0"><div style="font-size:14px;font-weight:600">Como atacar hoje: fila por time e SLA</div>
+<div style="font-size:11px;color:${C};padding:2px 0 8px">Cada time trata os seus. Fora do SLA = aberto há mais dias que o prazo do tipo de bloqueio (tabela de SLA sugerido logo abaixo).</div>
+${sem}
+${atrasados ? `<div style="padding-top:4px;font-size:13px;font-weight:600">Prioridade: fora do SLA</div>${atrasados}` : `<div style="font-size:13px;color:${C}">Nenhum bloqueio fora do SLA hoje.</div>`}
+<div style="padding-top:12px;font-size:13px;font-weight:600">SLA sugerido (base do "fora do SLA")</div>
+<div style="font-size:11px;color:${C};padding:2px 0 6px">Prazo em dias corridos desde o início do bloqueio. Passou do prazo = fora do SLA.</div>
+<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${thS(['Tipo de bloqueio', 'O que se espera', 'SLA'])}${SLA.map(([, dd, txt, nome]) => `<tr>${tdS(`<b>${e(nome)}</b>`, 'left', 'width:38%')}${tdS(e(txt.replace(/^[^:]*:\s*/, '')), 'left', `color:${C}`)}${tdS(dd == null ? 'sem SLA' : `${dd} ${dd === 1 ? 'dia' : 'dias'}`, 'center', 'white-space:nowrap')}</tr>`).join('')}<tr>${tdS('<b>Sem motivo ou sem nota</b>', 'left')}${tdS('quem criou classifica o bloqueio', 'left', `color:${C}`)}${tdS('1 dia', 'center')}</tr></table></td></tr>`;
   const titulo = `Bloqueios | ${d}/${m}/${a}`;
   const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
 <body style="margin:0;padding:0;background:#FFFFFF;font-family:Rubik,Arial,Helvetica,sans-serif;color:${D}">
@@ -204,6 +253,7 @@ ${ind ? `<tr><td style="padding:12px 28px 0"><table width="100%" cellpadding="0"
 <table width="100%" cellpadding="0" cellspacing="0"><tr><td style="font-size:13px;font-weight:600">Noites do mês</td><td align="right" style="font-size:13px"><span style="color:${C}">disponíveis</span> <b>${fmt(ind.noitesDisp)}</b> &nbsp;×&nbsp; <span style="color:${C}">bloqueadas</span> <b style="color:${M}">${fmt(ind.noitesBloq)}</b></td></tr></table>
 <table width="100%" cellpadding="0" cellspacing="0" style="margin-top:10px;background:${LINHA};border-radius:4px"><tr><td width="${Math.max(1, Math.min(100, ind.pctNoites)).toFixed(1)}%" style="background:${M};height:12px;border-radius:4px;font-size:0;line-height:12px">&nbsp;</td><td style="font-size:0">&nbsp;</td></tr></table>
 <div style="font-size:11px;color:${C};padding-top:6px">${fmt(ind.pctNoites, 1)}% das noites do mês bloqueadas · ${ind.diasMes} noites × ${fmt(ind.inventario)} unidades</div></td></tr></table></td></tr>` : ''}
+${ataque}
 <tr><td style="padding:22px 28px 0"><div style="font-size:14px;font-weight:600;padding-bottom:6px">Por que estão bloqueadas (ativos hoje)</div><table width="100%" cellpadding="0" cellspacing="0">${grafico}</table></td></tr>
 ${bloco('Ativos hoje', at, `Por motivo. Noites = total de noites dos bloqueios. <span style="color:${M}">●</span> = tem pendência.`)}
 ${bloco('Edifícios', at, 'Bloqueios ativos hoje por prédio, do maior para o menor.', tabPredio(at))}
@@ -220,16 +270,20 @@ const brd = iso => iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 
 export const CAB_HIST = ['Data', 'Inventário ativo', 'Unidades bloqueadas', '% bloqueado', 'Noites bloqueadas no mês', '% das noites do mês', 'Iniciados no dia', 'Finalizados no dia'];
 export function montaPainel({ rows }, { hoje, ind = null, geradoEm = '' }) {
   const { at, lib, ent, am, fut } = situacao(rows), p = (n, d) => (d ? Math.round(n * 1000 / d) / 10 : 0), pc = (n, d) => `${fmt(p(n, d), 1)}%`;
-  const resp = r => RESP_MOTIVO[r.mot] || r.time;
+  const resp = respDe;
   // Resumo: números do dia + o que cada time tem para tratar
   const R = [[`Bloqueios | ${brd(hoje)}`], [`Atualizado em ${geradoEm}. Inventário 360 Suítes (sem Operação Própria/Vabimob). Integração e Saída não contam como bloqueio.`], [],
     ['Inventário ativo', 'Unidades bloqueadas', '% bloqueado', 'Noites bloqueadas no mês', '% das noites', 'Iniciados hoje', 'Finalizados hoje', 'Ativos amanhã'],
     [ind?.inventario ?? '', ind?.bloqueadasHoje ?? '', ind ? pc(ind.bloqueadasHoje, ind.inventario) : '', ind?.noitesBloq ?? '', ind ? pc(ind.noitesBloq, ind.noitesDisp) : '', ent.length, lib.length, am.length],
-    [], ['O que cada time tem para tratar'], ['Responsável', 'Ativos hoje', 'Noites (ativos)', 'Finalizados hoje', 'Entram em 7 dias', 'Com pendência']];
-  const times = [...new Set([...at, ...lib, ...fut].map(resp))].sort();
-  times.map(t => { const f = l => l.filter(r => resp(r) === t); return [t, f(at).length, f(at).reduce((s, r) => s + r.noites, 0), f(lib).length, f(fut).length, f(at).filter(r => r.pend).length]; })
-    .sort((a, b) => b[1] - a[1]).forEach(l => R.push(l));
-  R.push(['Total', at.length, at.reduce((s, r) => s + r.noites, 0), lib.length, fut.length, at.filter(r => r.pend).length]);
+    [], ['O que cada time tem para tratar'], ['Responsável', 'Ativos hoje', 'Fora do SLA', 'Vencem hoje', 'Mais antigo (dias)', 'Finalizados hoje', 'Entram em 7 dias', 'Com pendência']];
+  const fila = filaPorTime(at), times = [...new Set([...at, ...lib, ...fut].map(resp))];
+  times.map(t => { const f = l => l.filter(r => resp(r) === t), q = fila.find(x => x.time === t);
+    return [t, f(at).length, q ? q.fora.length : 0, q ? q.hoje.length : 0, q ? q.maisAntigo : 0, f(lib).length, f(fut).length, f(at).filter(r => r.pend).length]; })
+    .sort((a, b) => b[2] - a[2] || b[1] - a[1]).forEach(l => R.push(l));
+  R.push(['Total', at.length, fila.reduce((s, q) => s + q.fora.length, 0), fila.reduce((s, q) => s + q.hoje.length, 0), '', lib.length, fut.length, at.filter(r => r.pend).length]);
+  R.push([], ['SLA sugerido por tipo de bloqueio (base do "fora do SLA")'], ['Tipo de bloqueio', 'SLA (dias corridos)', 'O que se espera']);
+  SLA.forEach(([, d, txt, nome]) => R.push([nome, d == null ? 'sem SLA' : d, txt]));
+  R.push(['Sem motivo ou sem nota', 1, 'Quem criou classifica o bloqueio em 1 dia']);
   // Painel diário: por motivo, edifícios e próximos dias
   const L = [[`Painel do dia | ${brd(hoje)}`], []];
   const bloco = (t, cab, linhas) => { L.push([t]); L.push(cab); linhas.forEach(l => L.push(l)); if (!linhas.length) L.push(['Nenhum']); L.push([]); };
@@ -238,9 +292,10 @@ export function montaPainel({ rows }, { hoje, ind = null, geradoEm = '' }) {
   bloco(`Finalizados hoje · ${lib.length}`, ['Motivo', 'Responsável pela tratativa', 'Bloqueios', 'Noites'], porMotivo(lib).map(g => [g.nome, g.resp, g.qtd, g.noites]));
   bloco(`Próximos 7 dias · ${fut.length}`, ['Motivo', 'Responsável pela tratativa', 'Bloqueios', 'Noites'], porMotivo(fut).map(g => [g.nome, g.resp, g.qtd, g.noites]));
   const ordem = { 'Libera hoje': 1, 'Entra hoje': 2, 'Em andamento': 3, 'Entra amanhã': 4, 'Próximos 7 dias': 5 };
-  const base = [['Responsável', 'Situação', 'Unidade', 'Edifício', 'Início', 'Fim', 'Noites', 'Motivo', 'Pendência', 'Nota'],
-    ...[...rows].sort((a, b) => resp(a).localeCompare(resp(b)) || (ordem[a.sit] || 9) - (ordem[b.sit] || 9) || a.un.localeCompare(b.un))
-      .map(r => [resp(r), r.sit, r.un, r.predio, brd(r.ini), brd(r.fim), r.noites, motivo(r.mot)[0], r.pend || '', r.nota])];
+  const base = [['Responsável', 'SLA', 'Em aberto (dias)', 'Prazo SLA (dias)', 'Situação', 'Unidade', 'Edifício', 'Início', 'Fim', 'Noites', 'Motivo', 'Pendência', 'Nota'],
+    ...[...rows].map(r => ({ r, s: r.ativoHoje ? statusSla(r) : null }))
+      .sort((a, b) => resp(a.r).localeCompare(resp(b.r)) || (b.s?.atraso || 0) - (a.s?.atraso || 0) || (ordem[a.r.sit] || 9) - (ordem[b.r.sit] || 9) || a.r.un.localeCompare(b.r.un))
+      .map(({ r, s }) => [resp(r), s ? s.st : '', s ? s.aberto : '', s ? (s.dias ?? 'sem SLA') : '', r.sit, r.un, r.predio, brd(r.ini), brd(r.fim), r.noites, motivo(r.mot)[0], r.pend || '', r.nota])];
   const hist = [brd(hoje), ind?.inventario ?? '', ind?.bloqueadasHoje ?? '', ind ? +(p(ind.bloqueadasHoje, ind.inventario) / 100).toFixed(4) : '', ind?.noitesBloq ?? '', ind ? +(p(ind.noitesBloq, ind.noitesDisp) / 100).toFixed(4) : '', ent.length, lib.length];
   return { resumo: R, painel: L, base, hist };
 }
