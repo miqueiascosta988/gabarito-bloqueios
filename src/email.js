@@ -149,6 +149,28 @@ ${painelUrl ? `<tr><td style="padding:24px 28px 0"><a href="${e(painelUrl)}" sty
   return { assunto: `${teste ? '[TESTE] ' : ''}${titulo}${revisado ? '' : ' · não revisado'} · ${at.length} ativos`, html, n: { ativos: at.length, liberados: lib.length, entram: ent.length, amanha: am.length, pendencias: pend.length } };
 }
 
+// ---------- Manutenção: subcategorias e SLA (base: relatório "Manutenções por categoria", SLA médio da semana) ----------
+// [regex na nota, grupo, tipo, SLA médio medido (texto), SLA em dias usado no bloqueio = arredondado para cima, mínimo 1 dia]
+export const MNT_SUB = [
+  [/fechadura|senha|tranca|porta/, 'Corretiva', 'Fechadura', '3,2h', 1],
+  [/internet|wi-?fi|roteador|modem/, 'Corretiva', 'Internet', '3,3 dias (sem. ant.)', 4],
+  [/geladeira|freezer|frigobar|eletrodom|micro-?ondas|\btv\b|televis|maquina de lavar|cooktop|fog[aã]o/, 'Corretiva', 'Eletrodoméstico', '9,8h', 1],
+  [/preventiva/, 'Outras', 'Preventiva', '4,1h', 1],
+  [/distrato|devolu[cç]/, 'Outras', 'Distrato', '43,8h', 2],
+  [/pintura/, 'Outras', 'Pintura', '24,9h', 2],
+  [/dedetiz|barata/, 'Outras', 'Dedetização', 'sem medição', 2],
+  [/higieniz/, 'Outras', 'Higienização', 'sem medição', 2],
+];
+export const MNT_GERAL = ['Corretiva', 'Geral', '17,4h', 1];
+const nrmN = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+export function manutDe(r) {
+  const n = nrmN(r.nota), f = MNT_SUB.find(([re]) => re.test(n));
+  const [grupo, tipo, medido, dias] = f ? f.slice(1) : MNT_GERAL;
+  return { grupo, tipo, medido, dias };
+}
+export const ehReforma = r => /REFORMA/.test(String(r.cat || '').toUpperCase());
+const ehManut = r => /MANUTEN|VISTORIA/.test(String(r.cat || '').toUpperCase()) || (!r.cat && r.mot === 'Maintenance');
+
 // ---------- SLA por tipo de bloqueio (proposta; dias corridos desde o início do bloqueio) ----------
 // dias = prazo para liberar a unidade (ou rever o prazo, nos casos longos). null = sem SLA (decisão do proprietário/comercial).
 export const SLA = [
@@ -156,14 +178,14 @@ export const SLA = [
   [/LATE CHECKOUT|EARLY CHECK|OCUPADA|PRORROGA/, 1, 'Hóspede: até o check-out combinado', 'Late check-out / early check-in / prorrogação'],
   [/TROCA|ATENDIMENTO|RESERVA/, 2, 'Troca/atendimento: resolver em até 2 dias', 'Troca de unidade / atendimento'],
   [/EMERG/, 2, 'Fora de serviço: plano de ação em até 2 dias', 'Fora de serviço (emergência)'],
-  [/REFORMA LONGA|SEM MOB/, 30, 'Reforma longa/sem mobília: cronograma revisto a cada 30 dias', 'Reforma longa / sem mobília'],
-  [/REFORMA/, 30, 'Reforma: até 30 dias', 'Reforma'],
+  [/REFORMA/, null, 'Reforma: acompanhada em Ativos hoje por subcategoria', 'Reforma', true],
+  [/SEM MOB/, 30, 'Sem mobília: cronograma revisto a cada 30 dias', 'Sem mobília'],
   [/CONDOM/, 7, 'Condomínio: retorno do condomínio em até 7 dias', 'Condomínio'],
-  [/MANUTEN|VISTORIA/, 3, 'Manutenção: corrigir em até 3 dias', 'Manutenção / vistoria'],
   [/PROPRIET|LOCA[CÇ][AÃ]O LONGA|VENDA|COMERCIAL/, null, 'Sem SLA: decisão do proprietário ou comercial', 'Proprietário / locação longa / venda / comercial'],
 ];
 const SLA_MOT = { 'Maintenance': 3, 'Cleaning': 1, 'Other': 2, 'Emergency out of order': 2, '': 1 };
 export function slaDe(r) {
+  if (ehManut(r)) { const m = manutDe(r); return { dias: m.dias, txt: `Manutenção ${m.grupo.toLowerCase()} · ${m.tipo}: SLA médio ${m.medido}` }; }
   const c = String(r.cat || '').toUpperCase();
   for (const [re, d, txt] of SLA) if (re.test(c)) return { dias: d, txt };
   const d = r.mot in SLA_MOT ? SLA_MOT[r.mot] : null;
@@ -181,6 +203,32 @@ export function filaPorTime(at) {
   return [...g.entries()].map(([time, l]) => ({ time, ativos: l.length, fora: l.filter(x => x.sla.st === 'fora'), hoje: l.filter(x => x.sla.st === 'vence hoje'),
     semSla: l.filter(x => x.sla.st === 'sem SLA').length, maisAntigo: Math.max(0, ...l.map(x => x.sla.aberto)) }))
     .sort((a, b) => b.fora.length - a.fora.length || b.ativos - a.ativos);
+}
+
+// O que precisa ser feito, por subcategoria (categoria da regra oficial)
+export const ACAO = [
+  [/LIMPEZA/, 'Governança limpa e libera a unidade'],
+  [/LATE CHECKOUT|EARLY CHECK/, 'Ajustar a limpeza ao horário combinado com o hóspede'],
+  [/OCUPADA|PRORROGA/, 'Mover a limpeza de saída para o novo check-out'],
+  [/TROCA/, 'Confirmar a troca e realocar o hóspede'],
+  [/ATENDIMENTO|RESERVA/, 'Resolver a pendência da reserva'],
+  [/EMERG/, 'RP define plano de ação com o proprietário'],
+  [/REFORMA LONGA/, 'Cronograma da obra e revisão semanal do prazo'],
+  [/SEM MOB/, 'Implantação mobilia a unidade'],
+  [/REFORMA/, 'Concluir a obra e agendar limpeza pós-obra'],
+  [/CONDOM/, 'RP acompanha o condomínio; Manutenção executa se for na unidade'],
+  [/MANUTEN/, 'Manutenção executa o reparo'],
+  [/VISTORIA/, 'Realizar a vistoria'],
+  [/PROPRIET/, 'Uso do proprietário: só acompanhar o fim'],
+  [/LOCA[CÇ][AÃ]O LONGA/, 'Locação longa: só acompanhar o contrato'],
+  [/VENDA|COMERCIAL/, 'Decisão comercial: só acompanhar'],
+];
+export const acaoDe = r => ehManut(r) ? ({ Fechadura: 'Trocar ou reparar a fechadura', Internet: 'Restabelecer a internet', 'Eletrodoméstico': 'Reparar ou trocar o eletrodoméstico', Preventiva: 'Executar a preventiva agendada', Distrato: 'Reparos de devolução do distrato', Pintura: 'Executar a pintura', 'Dedetização': 'Aplicar a dedetização', 'Higienização': 'Higienizar (terceirizado)' }[manutDe(r).tipo] || 'Manutenção corretiva: executar o reparo') : (ACAO.find(([re]) => re.test(String(r.cat || '').toUpperCase())) || [])[1] || (r.mot ? 'Classificar a nota (sem subcategoria)' : 'Preencher motivo e nota');
+export const subcatDe = r => { if (ehManut(r)) { const m = manutDe(r); return `Manutenção › ${m.grupo} · ${m.tipo}`; } const c = String(r.cat || '').trim(); return c ? c.charAt(0) + c.slice(1).toLowerCase() : 'Sem subcategoria'; };
+export function porSubcat(rs) {
+  const g = new Map(); for (const r of rs) { const k = subcatDe(r); if (!g.has(k)) g.set(k, []); g.get(k).push(r); }
+  return [...g.entries()].map(([k, l]) => ({ sub: k, acao: acaoDe(l[0]), resp: RESP(l), qtd: l.length, noites: l.reduce((s, r) => s + (r.noites || 0), 0) }))
+    .sort((a, b) => b.qtd - a.qtd || b.noites - a.noites);
 }
 
 // ---------- Agregações (e-mail e painel) ----------
@@ -236,7 +284,26 @@ ${sem}
 ${atrasados ? `<div style="padding-top:4px;font-size:13px;font-weight:600">Prioridade: fora do SLA</div>${atrasados}` : `<div style="font-size:13px;color:${C}">Nenhum bloqueio fora do SLA hoje.</div>`}
 <div style="padding-top:12px;font-size:13px;font-weight:600">SLA sugerido (base do "fora do SLA")</div>
 <div style="font-size:11px;color:${C};padding:2px 0 6px">Prazo em dias corridos desde o início do bloqueio. Passou do prazo = fora do SLA.</div>
-<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${thS(['Tipo de bloqueio', 'O que se espera', 'SLA'])}${SLA.map(([, dd, txt, nome]) => `<tr>${tdS(`<b>${e(nome)}</b>`, 'left', 'width:38%')}${tdS(e(txt.replace(/^[^:]*:\s*/, '')), 'left', `color:${C}`)}${tdS(dd == null ? 'sem SLA' : `${dd} ${dd === 1 ? 'dia' : 'dias'}`, 'center', 'white-space:nowrap')}</tr>`).join('')}<tr>${tdS('<b>Sem motivo ou sem nota</b>', 'left')}${tdS('quem criou classifica o bloqueio', 'left', `color:${C}`)}${tdS('1 dia', 'center')}</tr></table></td></tr>`;
+<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${thS(['Tipo de bloqueio', 'O que se espera', 'SLA'])}${[MNT_GERAL, ...MNT_SUB.map(x => x.slice(1))].map(([g, t, med, dd]) => `<tr>${tdS(`<b>Manutenção › ${g} · ${t}</b>`, 'left', 'width:38%')}${tdS(`SLA médio medido: ${e(med)}`, 'left', `color:${C}`)}${tdS(`${dd} ${dd === 1 ? 'dia' : 'dias'}`, 'center', 'white-space:nowrap')}</tr>`).join('')}${SLA.map(([, dd, txt, nome]) => `<tr>${tdS(`<b>${e(nome)}</b>`, 'left', 'width:38%')}${tdS(e(txt.replace(/^[^:]*:\s*/, '')), 'left', `color:${C}`)}${tdS(dd == null ? 'sem SLA' : `${dd} ${dd === 1 ? 'dia' : 'dias'}`, 'center', 'white-space:nowrap')}</tr>`).join('')}<tr>${tdS('<b>Sem motivo ou sem nota</b>', 'left')}${tdS('quem criou classifica o bloqueio', 'left', `color:${C}`)}${tdS('1 dia', 'center')}</tr></table></td></tr>`;
+  const tabUn = (cab, rs, cols) => !rs.length ? nenhum : `<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${thS(cab)}${rs.map(r => `<tr>${cols(r).map((c, k) => tdS(c, k > 2 ? 'center' : 'left', k === 0 ? 'white-space:nowrap' : '')).join('')}</tr>`).join('')}</table>`;
+  const sec = (tit, n, sub, corpo) => `<tr><td style="padding:22px 28px 0"><div style="font-size:14px;font-weight:600">${tit} <span style="color:${C};font-weight:400">· ${n}</span></div><div style="font-size:11px;color:${C};padding:2px 0 8px">${sub}</div>${corpo}</td></tr>`;
+  const sub = r => `${e(subcatDe(r))}`, rp = r => e(respDe(r));
+  const comSla = at.map(r => ({ ...r, s: statusSla(r) }));
+  const foraSla = comSla.filter(r => r.s.st === 'fora').sort((x, y) => y.s.atraso - x.s.atraso);
+  const acima7 = comSla.filter(r => r.s.aberto > 7 && !ehReforma(r)).sort((x, y) => y.s.aberto - x.s.aberto);
+  const secFin = sec('Finalizam hoje', lib.length, 'Unidades que saem do bloqueio e voltam para venda hoje.',
+    tabUn(['Unidade', 'Subcategoria', 'Responsável', 'Noites'], [...lib].sort((x, y) => x.un.localeCompare(y.un)), r => [`<b>${e(r.un)}</b>`, sub(r), rp(r), r.noites]));
+  const slaRow = (nome, txt, dd) => `<tr>${tdS(`<b>${e(nome)}</b>`, 'left', 'width:42%')}${tdS(e(txt), 'left', `color:${C}`)}${tdS(dd == null ? 'sem SLA' : `${dd} ${dd === 1 ? 'dia' : 'dias'}`, 'center', 'white-space:nowrap')}</tr>`;
+  const gabSla = `<div style="font-size:12px;font-weight:600;padding:0 0 4px">SLA sugerido</div><div style="font-size:11px;color:${C};padding:0 0 6px">Dias corridos desde o início do bloqueio. Manutenção: SLA médio do relatório de manutenções da semana, arredondado para cima em dias (mínimo 1).</div>
+<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin-bottom:14px">${thS(['Tipo de bloqueio', 'O que se espera', 'SLA'])}${[MNT_GERAL, ...MNT_SUB.map(x => x.slice(1))].map(([g, t, med, dd]) => slaRow(`Manutenção › ${g} · ${t}`, `SLA médio medido: ${med}`, dd)).join('')}${SLA.filter(x => !x[4]).map(([, dd, txt, nome]) => slaRow(nome, txt.replace(/^[^:]*:\s*/, ''), dd)).join('')}${slaRow('Sem motivo ou sem nota', 'quem criou classifica o bloqueio', 1)}</table>`;
+  const secSla = sec('Ultrapassaram o SLA', foraSla.length, 'Aberto há mais dias que o SLA do tipo de bloqueio. Do mais atrasado para o menos. Reformas ficam fora (acompanhadas em Ativos hoje por subcategoria).',
+    gabSla + (!foraSla.length ? nenhum : [...new Set(foraSla.map(respDe))].map(t => ({ t, rs: foraSla.filter(r => respDe(r) === t) })).sort((x, y) => y.rs.length - x.rs.length)
+      .map(({ t, rs }) => `<div style="margin:12px 0 4px"><span style="display:inline-block;background:${M};color:#fff;font-size:11.5px;font-weight:600;padding:3px 9px;border-radius:10px">${e(t)}</span> <span style="font-size:11.5px;color:${C}">${rs.length} ${rs.length === 1 ? 'bloqueio' : 'bloqueios'} para verificar e tratar</span></div>
+<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${thS(['Unidade', 'Subcategoria e nota', 'Aberto', 'SLA'])}${rs.map(r => `<tr>${tdS(`<b>${e(r.un)}</b>`, 'left', 'white-space:nowrap;width:24%')}${tdS(`${sub(r)}<div style="font-size:11.5px;color:${C};padding-top:2px">${r.nota ? e(r.nota) : `<i style="color:${M}">sem nota</i>`}</div>`, 'left')}${tdS(`<b style="color:${M}">${r.s.aberto} d</b>`, 'center', 'white-space:nowrap')}${tdS(`${r.s.dias} d`, 'center', 'white-space:nowrap')}</tr>`).join('')}</table>`).join('')));
+  const secSub = sec('Ativos hoje por subcategoria', at.length, 'O que precisa ser feito em cada tipo de bloqueio e quem faz.',
+    !at.length ? nenhum : `<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${thS(['Subcategoria', 'O que fazer', 'Responsável', 'Qtd', 'Noites'])}${porSubcat(at).map(g => `<tr>${tdS(`<b>${e(g.sub)}</b>`, 'left', 'width:22%')}${tdS(e(g.acao), 'left', `color:${C};width:34%`)}${tdS(e(g.resp), 'left', 'width:26%')}${tdS(`<b>${g.qtd}</b>`, 'center')}${tdS(fmt(g.noites), 'center')}</tr>`).join('')}</table>`);
+  const sec7 = sec('Bloqueados há mais de 7 dias', acima7.length, 'Bloqueios ativos abertos há mais de 7 dias, do mais antigo para o mais novo.',
+    tabUn(['Unidade', 'Subcategoria', 'Responsável', 'Aberto', 'Até'], acima7, r => [`<b>${e(r.un)}</b>`, sub(r), rp(r), `${r.s.aberto} d`, `${br(r.fim)}/${r.fim.slice(2, 4)}`]));
   const titulo = `Bloqueios | ${d}/${m}/${a}`;
   const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
 <body style="margin:0;padding:0;background:#FFFFFF;font-family:Rubik,Arial,Helvetica,sans-serif;color:${D}">
@@ -253,11 +320,11 @@ ${ind ? `<tr><td style="padding:12px 28px 0"><table width="100%" cellpadding="0"
 <table width="100%" cellpadding="0" cellspacing="0"><tr><td style="font-size:13px;font-weight:600">Noites do mês</td><td align="right" style="font-size:13px"><span style="color:${C}">disponíveis</span> <b>${fmt(ind.noitesDisp)}</b> &nbsp;×&nbsp; <span style="color:${C}">bloqueadas</span> <b style="color:${M}">${fmt(ind.noitesBloq)}</b></td></tr></table>
 <table width="100%" cellpadding="0" cellspacing="0" style="margin-top:10px;background:${LINHA};border-radius:4px"><tr><td width="${Math.max(1, Math.min(100, ind.pctNoites)).toFixed(1)}%" style="background:${M};height:12px;border-radius:4px;font-size:0;line-height:12px">&nbsp;</td><td style="font-size:0">&nbsp;</td></tr></table>
 <div style="font-size:11px;color:${C};padding-top:6px">${fmt(ind.pctNoites, 1)}% das noites do mês bloqueadas · ${ind.diasMes} noites × ${fmt(ind.inventario)} unidades</div></td></tr></table></td></tr>` : ''}
-${ataque}
-<tr><td style="padding:22px 28px 0"><div style="font-size:14px;font-weight:600;padding-bottom:6px">Por que estão bloqueadas (ativos hoje)</div><table width="100%" cellpadding="0" cellspacing="0">${grafico}</table></td></tr>
-${bloco('Ativos hoje', at, `Por motivo. Noites = total de noites dos bloqueios. <span style="color:${M}">●</span> = tem pendência.`)}
+${secFin}
+${secSla}
+${sec7}
+${secSub}
 ${bloco('Edifícios', at, 'Bloqueios ativos hoje por prédio, do maior para o menor.', tabPredio(at))}
-${bloco('Finalizados hoje', lib, 'Unidades que voltam para venda hoje.')}
 ${bloco('Previsão de ativos futuros', fut, 'Entram amanhã e nos próximos 7 dias.')}
 ${painelUrl ? `<tr><td style="padding:22px 28px 0"><a href="${e(painelUrl)}" style="color:${M};font-size:13px;font-weight:600;text-decoration:none">Ver as unidades e o histórico no painel →</a></td></tr>` : ''}
 <tr><td style="padding:24px 28px 8px;font-size:11px;color:${C};line-height:1.5;border-top:1px solid ${LINHA}">Inventário 360 Suítes: unidades com status Ativa na Guesty${ind?.opPropria ? `, sem as ${ind.opPropria} unidades de Operação Própria (Vabimob)` : ', sem Operação Própria (Vabimob)'}. Tabelas operacionais sem Housi e Operação Própria. Integração e Saída não contam como bloqueio.${geradoEm ? ' Gerado em ' + e(geradoEm) + '.' : ''}<br>360 Suítes · Relacionamento com Proprietário</td></tr>
@@ -282,7 +349,8 @@ export function montaPainel({ rows }, { hoje, ind = null, geradoEm = '' }) {
     .sort((a, b) => b[2] - a[2] || b[1] - a[1]).forEach(l => R.push(l));
   R.push(['Total', at.length, fila.reduce((s, q) => s + q.fora.length, 0), fila.reduce((s, q) => s + q.hoje.length, 0), '', lib.length, fut.length, at.filter(r => r.pend).length]);
   R.push([], ['SLA sugerido por tipo de bloqueio (base do "fora do SLA")'], ['Tipo de bloqueio', 'SLA (dias corridos)', 'O que se espera']);
-  SLA.forEach(([, d, txt, nome]) => R.push([nome, d == null ? 'sem SLA' : d, txt]));
+  [MNT_GERAL, ...MNT_SUB.map(x => x.slice(1))].forEach(([g, t, med, d]) => R.push([`Manutenção › ${g} · ${t}`, d, `SLA médio medido: ${med}`]));
+  SLA.filter(x => !x[4]).forEach(([, d, txt, nome]) => R.push([nome, d == null ? 'sem SLA' : d, txt]));
   R.push(['Sem motivo ou sem nota', 1, 'Quem criou classifica o bloqueio em 1 dia']);
   // Painel diário: por motivo, edifícios e próximos dias
   const L = [[`Painel do dia | ${brd(hoje)}`], []];
