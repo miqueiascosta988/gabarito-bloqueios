@@ -16,7 +16,18 @@ const REV = env('REVISAO_PLANILHA_ID', '1b3sgaZ1jLHoa8_0XGLi9gsmHkAGDsIgeWwIZPnl
 // D1 pode vir como 2026-12-02 ou 02/12/2026
 const isoDe = s => { const t = String(s || '').trim(); const m = t.match(/^(\d{2})\/(\d{2})\/(\d{4})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : t.slice(0, 10); };
 
+// Janela de envio do disparo automático (agendado ou "fase b"): só envia entre EMAIL_JANELA (padrão 16-20, horário de São Paulo).
+// Um agendamento do GitHub atrasado ou repetido fora da janela é ignorado e só fica registrado no log.
+// Rodadas manuais ("email", "email (simular)") não têm janela.
+const automatico = env('APLICAR_EXIGE_OK') === 'sim';
+const [jIni, jFim] = (env('EMAIL_JANELA', '16-20').match(/^(\d{1,2})\s*-\s*(\d{1,2})$/) || [, '16', '20']).slice(1).map(Number);
+const horaSP = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Sao_Paulo', hour: '2-digit', hourCycle: 'h23' }).format(new Date()));
+
 try {
+  if (automatico && !forcar && !(horaSP >= jIni && horaSP < jFim)) {
+    console.log(`Disparo automático às ${String(horaSP).padStart(2, '0')}h (São Paulo), fora da janela ${jIni}h–${jFim}h → e-mail NÃO enviado.`);
+    process.exit(0);
+  }
   if (!to.length) throw new Error(oficial ? 'EMAIL_PARA vazio no modo OFICIAL' : 'EMAIL_TESTE vazio');
   if (!hook && !simular) throw new Error('MAKE_WEBHOOK_EMAIL não configurado');
   const sh = await criaSheets();
@@ -28,7 +39,7 @@ try {
   try { const [iv] = await sh.ler(INV, ["'Unidades Ativas Guesty'!A3:P"]); const inv = leInventario(iv); if (inv.size) ind = indicadores(vf, inv, hoje); console.log('Inventário:', ind); }
   catch (e) { console.warn('Não li o inventário ativo (compartilhe a planilha com a conta de serviço):', String(e.message || e).slice(0, 150)); }
   const modo = oficial ? 'oficial' : 'teste';
-  // Revisão: B1 = OK e D1 = hoje → e-mail revisado. F1 = marca de envio (evita e-mail em dobro com o Make reserva).
+  // Revisão: B1 = OK e D1 = hoje → e-mail revisado. F1 = marca de envio (impede e-mail em dobro no mesmo dia).
   let rev = [];
   try { [rev] = await sh.ler(REV, ['Revisão!A1:F1']); rev = (rev || [])[0] || []; }
   catch (e) { console.warn('Não li a planilha de revisão (compartilhe com a conta de serviço):', String(e.message || e).slice(0, 150)); }
