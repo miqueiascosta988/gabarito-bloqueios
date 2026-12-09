@@ -1,6 +1,7 @@
 // 10h: tratativas da aba Distrato, avisadas no #bloqueios-distrato.
 // (1) Offboarded + listing ativo + reserva futura -> @team-customer realocar/cancelar.
-// (2) Card concluído no pipe "Distrato [360 Full]" desde 01/09 + Offboarded + listing ativo -> @team-otas inativar.
+// (2) Card na fase Concluído do pipe "Distrato [360 Full]" (qualquer data) + Offboarded + listing ativo -> @team-otas inativar.
+// (3) Em distrato sem card em Concluído -> @team-otas NÃO inativar, com a fase atual do card.
 // Só avisa o que é novo desde o último aviso (estado na aba "Tratativas" da planilha mãe).
 import { CFG, hojeSP, agoraSP, addDia } from './config.js';
 import { criaSheets } from './sheets.js';
@@ -13,7 +14,7 @@ import { leOficial, notaAmbigua } from './regras-oficial.js';
 import { extraiCodigo, ehEarlyCheckout, lateOuEarly, notaLateEarly } from './codigo-reserva.js';
 import { analisa, mensagem as msgMnt } from './manutencao.js';
 import { bloqueioSobreReserva, reservasSobrepostas, mensagem as msgRes, chavesReservas } from './reservas.js';
-import { offboardedAtivos, paraInativar, mensagem, chaves, sobrepoe, curta } from './tratativas.js';
+import { offboardedAtivos, paraInativar, mensagem, chaves, sobrepoe, curta, emAndamento, chaveUnidade } from './tratativas.js';
 
 const env = (k, d) => (process.env[k] || '').trim() || d;
 const CANAL = env('CANAL_DISTRATO', 'C0CGF34M2AE');           // #bloqueios-distrato
@@ -25,10 +26,10 @@ const GRUPOS_RES = env('GRUPOS_RESERVAS', 'S09KAJK51NZ,S0AEE8U4W1Y,S0AF8HQ565N,S
 const CANAL_RES = env('CANAL_RESERVAS', 'C0CGD9VG1PG'), JANELA_RES = Number(env('JANELA_RESERVAS', '90'));
 const CANAL_SC = env('CANAL_SEM_CLASSIFICACAO', 'C0CG92BJVQT');
 const PESSOAS = env('PESSOAS_CUSTOMER', '').split(',').filter(Boolean);  // pessoas avulsas (vazio: só grupos)
-// Fases que contam como "distrato concluído" (só cards que chegaram nelas no MÊS ATUAL):
-//   Distrato [360 Full] › Concluído  ·  Implantação [360 Full] › Unidade Distratada
-const FASES = env('FASES_DISTRATO', '318332815:Distrato,317568227:Implantação').split(',').map(x => { const [id, nome] = x.split(':'); return { id: id.trim(), nome: (nome || '').trim() }; });
-const DESDE = env('DISTRATO_DESDE', hojeSP().slice(0, 8) + '01');
+// Fase que libera a inativação: só Distrato [360 Full] › Concluído (card que está nela hoje, de qualquer mês).
+// Para somar outra fase (ex.: Implantação › Unidade Distratada, 317568227), use a variável FASES_DISTRATO.
+const FASES = env('FASES_DISTRATO', '318332815:Distrato').split(',').map(x => { const [id, nome] = x.split(':'); return { id: id.trim(), nome: (nome || '').trim() }; });
+const DESDE = env('DISTRATO_DESDE', '');   // vazio = qualquer data de conclusão
 const SIMULAR = /^(sim|true|1)$/i.test(env('SLACK_SIMULAR', ''));
 const P = CFG.planilha, ABA = 'Tratativas';
 const sh = await criaSheets(), hoje = hojeSP(), agora = agoraSP(), log = console.log;
@@ -56,7 +57,21 @@ async function envia(canal, texto) {
   throw new Error('Configure o secret SLACK_BOT_TOKEN ou MAKE_WEBHOOK_SLACK');
 }
 
-async function pipefy(token, FASE, origem) {
+const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+async function gql(token, query, variables = {}) {
+  const r = await fetch('https://api.pipefy.com/graphql', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+    body: JSON.stringify({ query, variables }), signal: AbortSignal.timeout(30000) });
+  const j = await r.json(); if (j.errors) throw new Error('Pipefy: ' + JSON.stringify(j.errors).slice(0, 300)); return j.data;
+}
+// fase atual de cada card do pipe de Distrato: Map(chave da unidade -> nome da fase)
+async function fasesDoPipe(token, faseRef) {
+  const pid = env('PIPE_DISTRATO', '') || (await gql(token, `query{phase(id:${faseRef}){cards(first:1){edges{node{pipe{id}}}}}}`)).phase.cards.edges[0]?.node?.pipe?.id;
+  if (!pid) return new Map();
+  const fases = (await gql(token, `query{pipe(id:${pid}){phases{id name}}}`)).pipe.phases, out = new Map();
+  for (const f of fases) for (const c of await pipefy(token, f.id, f.name, true)) { const k = chaveUnidade(c.title); if (k && (!out.has(k) || /^conclu/i.test(norm(out.get(k))))) out.set(k, f.name); }
+  return out;
+}
+async function pipefy(token, FASE, origem, todos = false) {
   const out = []; let cur = null;
   do {
     const r = await fetch('https://api.pipefy.com/graphql', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'content-type': 'application/json' },
@@ -65,7 +80,7 @@ async function pipefy(token, FASE, origem) {
     const j = await r.json(); if (j.errors) throw new Error('Pipefy: ' + JSON.stringify(j.errors).slice(0, 300));
     const c = j.data.phase.cards; out.push(...c.edges.map(e => ({ ...e.node, origem }))); cur = c.pageInfo.hasNextPage ? c.pageInfo.endCursor : null;
   } while (cur);
-  return out.filter(c => String(c.finished_at || '') >= DESDE);
+  return todos || !DESDE ? out : out.filter(c => String(c.finished_at || '') >= DESDE);
 }
 
 try {
@@ -99,17 +114,21 @@ try {
   const cards = [];
   for (const f of FASES) cards.push(...await pipefy(pfToken, f.id, f.nome));
   // confirma na Guesty, agora, que o listing continua ativo (a planilha mãe é da leitura das 08:00)
+  // fase atual de cada unidade no pipe de Distrato (um card em andamento vence um card antigo já concluído)
+  let fases = null;
+  try { fases = await fasesDoPipe(pfToken, FASES[0].id); } catch (e) { log(`⚠️ fases do Pipefy não lidas: ${e.message}`); }
   const inativar = [];
   // e que NÃO há nenhuma reserva futura: com reserva, a unidade fica aguardando (aparece na lista do team-customer)
-  for (const u of paraInativar(cards, off)) {
+  for (const u of paraInativar(cards, off).filter(u => !fases || !fases.has(chaveUnidade(u.un)) || /^conclu/i.test(norm(fases.get(chaveUnidade(u.un)))))) {
     const l = await g.get(`/listings/${u.lid}?fields=active`); if (!l.active) continue;
     const fut = todas.get(u.lid) || []; inativar.push({ ...u, aguardando: fut.length });
   }
-  log(`${reservas.length} unidades com reserva futura · ${cards.length} cards concluídos desde ${DESDE} (${FASES.map(f => f.nome).join(' + ')}) · ${inativar.length} para inativar`);
+  const andamento = fases ? emAndamento(off, inativar, fases) : emAndamento(off, inativar, new Map()).map(u => ({ ...u, fase: '(Pipefy indisponível)' }));
+  log(`${reservas.length} unidades com reserva futura · ${andamento.length} em distrato não concluído · ${cards.length} cards em Concluído${DESDE ? ' desde ' + DESDE : ''} (${FASES.map(f => f.nome).join(' + ')}) · ${inativar.length} para inativar`);
 
-  const atual = chaves(reservas, inativar), antes = new Set(JSON.parse((est[0] || [])[0] || '[]'));
+  const atual = chaves(reservas, inativar, andamento), antes = new Set(JSON.parse((est[0] || [])[0] || '[]'));
   const novo = atual.some(k => !antes.has(k));
-  const texto = mensagem({ reservas, inativar, customer: GRUPOS_RES, otas: OTAS, pessoas: PESSOAS });
+  const texto = mensagem({ reservas, inativar, customer: GRUPOS_RES, otas: OTAS, pessoas: PESSOAS, andamento });
   let res = 'Sem novidade';
   if (novo && texto) res = await envia(CANAL, texto + await link('Distrato'));
   await sh.escrever(P, [{ range: `'${ABA}'!A1:B3`, values: [['Distrato – último resultado', `${agora} · ${res} · ${reservas.length} com reserva · ${inativar.length} para inativar`],

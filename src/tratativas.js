@@ -31,20 +31,33 @@ export const sobrepoe = (r, blocos) => blocos.some(b => r.in <= b.fim && r.out >
 export const curta = r => !/aluguel/i.test(r.canal) && (Date.parse(r.out) - Date.parse(r.in)) / 864e5 < 28;
 
 const br = d => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(2, 4)}`;
-export function mensagem({ reservas, inativar, customer, otas, pessoas }) {
+export function mensagem({ reservas, inativar, customer, otas, pessoas, andamento = [] }) {
   const partes = [];
   if (reservas.length) {
     partes.push(`:rotating_light: ${[...[].concat(customer).filter(Boolean).map(g => `<!subteam^${g}>`), ...pessoas.map(p => `<@${p}>`)].join(' ')} — *unidades em distrato com reserva futura*: realocar ou cancelar.`);
     for (const u of reservas) partes.push(`• *${u.un}* (saída a partir de ${br(u.blocos.map(b => b.ini).sort()[0])}): ` + u.res.map(r => `${r.cod} (${br(r.in)}–${br(r.out)}, ${r.canal})`).join(' · '));
   }
   if (inativar.length) {
-    partes.push(`:no_entry: <!subteam^${otas}> — *distrato concluído no Pipefy neste mês, bloqueio Saída na Guesty, mas o listing segue ativo*: inativar na Guesty.`);
+    partes.push(`:no_entry: <!subteam^${otas}> — *card do distrato em Concluído no Pipefy, bloqueio Saída na Guesty e listing ainda ativo*: inativar na Guesty.`);
     const ok = inativar.filter(u => !u.aguardando), esp = inativar.filter(u => u.aguardando);
     for (const u of ok) partes.push(`• *${u.un}* (${u.origem ? u.origem + ' · ' : ''}card ${u.card}, concluído em ${br(u.concluido)}) — sem reservas futuras, pode inativar`);
     for (const u of esp) partes.push(`• :hourglass: *${u.un}* — NÃO inativar ainda: ${u.aguardando} reserva(s) futura(s) a resolver`);
+  }
+  if (andamento.length) {
+    partes.push(`:octagonal_sign: <!subteam^${otas}> — *distrato em andamento: NÃO inativar*. Só inative quando o card chegar em *Concluído* no Pipefy (a unidade aparece na lista acima).`);
+    for (const u of andamento) partes.push(`• *${u.un}* — ${u.fase ? `fase atual: ${u.fase}` : 'card não encontrado no pipe de Distrato'}`);
   }
   return partes.join('\n');
 }
 
 // Chaves do que já foi avisado: só avisa de novo quando aparece algo novo.
-export const chaves = (reservas, inativar) => [...reservas.flatMap(u => u.res.map(r => 'R:' + r.cod)), ...inativar.map(u => 'I:' + u.lid)];
+export const chaves = (reservas, inativar, andamento = []) => [...reservas.flatMap(u => u.res.map(r => 'R:' + r.cod)), ...inativar.map(u => 'I:' + u.lid),
+  ...andamento.map(u => 'A:' + u.lid + ':' + (u.fase || '-'))];
+
+// Unidades em distrato (Offboarded, listing ativo) cujo card NÃO está em Concluído: mostra a fase atual para o OTAS não inativar antes.
+// fases: Map(chaveUnidade(título do card) -> nome da fase atual), lido de todas as fases do pipe de Distrato.
+export function emAndamento(off, inativar, fases) {
+  const ja = new Set(inativar.map(u => chaveUnidade(u.un)));
+  return [...off.entries()].filter(([k]) => !ja.has(k)).map(([k, u]) => ({ ...u, fase: fases.get(k) || '' }))
+    .filter(u => !/^conclu/i.test(norm(u.fase))).sort((a, b) => a.un.localeCompare(b.un));
+}

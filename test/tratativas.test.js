@@ -36,3 +36,12 @@ test('unidade com reserva futura não é liberada para inativar', () => {
   const t = mensagem({ reservas: [], inativar: [{ un: 'X1', card: '9', concluido: '2026-11-01', aguardando: 2 }], customer: 'SC', otas: 'SO', pessoas: [] });
   assert.match(t, /NÃO inativar ainda: 2 reserva/);
 });
+import { emAndamento } from '../src/tratativas.js';
+test('em andamento: fase atual e fora quem já está para inativar ou em Concluído', () => {
+  const off = offboardedAtivos(L, I, '2026-11-15');
+  const fases = new Map([['as201', 'Vistoria de saída'], ['vt510', 'Concluído']]);
+  assert.deepEqual(emAndamento(off, [], fases).map(u => [u.un, u.fase]), [['AS201', 'Vistoria de saída']]);
+  assert.deepEqual(emAndamento(off, [{ un: 'AS201' }], new Map()).map(u => [u.un, u.fase]), [['VT510', '']]);
+  const t = mensagem({ reservas: [], inativar: [], customer: 'SC', otas: 'SO', pessoas: [], andamento: [{ un: 'AS201', fase: 'Vistoria de saída' }, { un: 'X9', fase: '' }] });
+  assert.match(t, /NÃO inativar\*.*Concluído/); assert.match(t, /AS201\* — fase atual: Vistoria de saída/); assert.match(t, /X9\* — card não encontrado/);
+});
