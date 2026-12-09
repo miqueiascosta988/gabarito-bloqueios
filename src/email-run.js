@@ -2,7 +2,7 @@
 // EMAIL_MODO=OFICIAL envia a EMAIL_PARA/EMAIL_CC; qualquer outro valor (padrão) = TESTE, só para EMAIL_TESTE.
 import { CFG, hojeSP, agoraSP } from './config.js';
 import { criaSheets } from './sheets.js';
-import { montaLinhas, montaEmail, montaEmailSimples, leInventario, indicadores, montaPainel, CAB_HIST } from './email.js';
+import { montaLinhas, montaEmail, montaEmailSimples, leInventario, indicadores, montaPainel, CAB_HIST, leTratativas, novasTratativas, CAB_TRAT } from './email.js';
 import { gravaPainel, PAINEL_ID } from './painel-run.js';
 
 const env = (k, d = '') => (process.env[k] ?? '').trim() || d;
@@ -46,7 +46,11 @@ try {
   const revisado = String(rev[1] || '').trim().toUpperCase() === 'OK' && isoDe(rev[3]) === hoje;
   const marca = String(rev[5] || '');
   if (!forcar && marca.includes(dm) && marca.includes(modo)) { console.log(`E-mail ${modo} de hoje já enviado (${marca}) → nada a fazer.`); process.exit(0); }
-  const { assunto, html, n } = (env('EMAIL_LAYOUT').toLowerCase() === 'detalhado' ? montaEmail : montaEmailSimples)(base, { hoje, teste: !oficial, revisado, geradoEm: agoraSP(), ind,
+  // Tratativas (aba da planilha de revisão): o que cada time registrou em cada bloqueio que pede ação
+  let tratV = null, trat = null;
+  try { [tratV] = await sh.ler(REV, ['Tratativas!A1:O']); trat = leTratativas(tratV || []); console.log(`Tratativas: ${trat.bids.size} bloqueios registrados, ${trat.porBid.size} com ação.`); }
+  catch (e) { console.warn('Não li a aba Tratativas da revisão (crie a aba "Tratativas"):', String(e.message || e).slice(0, 150)); }
+  const { assunto, html, n } = (env('EMAIL_LAYOUT').toLowerCase() === 'detalhado' ? montaEmail : montaEmailSimples)(base, { hoje, teste: !oficial, revisado, geradoEm: agoraSP(), ind, trat,
     logoUrl: env('EMAIL_LOGO_URL', 'https://raw.githubusercontent.com/miqueiascosta988/gabarito-bloqueios/main/assets/logo-360.png'),
     painelUrl: `https://docs.google.com/spreadsheets/d/${PAINEL_ID}/edit` });
   console.log(`E-mail ${oficial ? 'OFICIAL' : 'TESTE'}: ${assunto}`, n, 'excluídos', base.excl, `para ${to.length}, cc ${cc.length}`);
@@ -54,6 +58,18 @@ try {
   if (!simular && env('PAINEL') !== 'nao') {
     try { const l = await gravaPainel(sh, montaPainel(base, { hoje, ind, geradoEm: agoraSP() }), CAB_HIST); console.log(`Painel atualizado (Histórico linha ${l}).`); }
     catch (e) { console.warn('Não atualizei o painel:', String(e.message || e).slice(0, 200)); }
+  }
+  // grava na aba Tratativas: linhas novas (A–I e O) e "Encerrado" para bloqueios que já não estão ativos. Nunca toca J–N.
+  if (!simular && trat) {
+    try {
+      const novas = novasTratativas(base.rows, hoje, trat), ativos = new Set(base.rows.filter(r => r.ativoHoje).map(r => r.bid));
+      const fecha = [...trat.bids.values()].filter(x => x.sit === 'Aberto' && !ativos.has(x.bid)).map(x => ({ range: `Tratativas!O${x.linha}`, values: [[`Encerrado em ${dm}`]] }));
+      const ini = Math.max(2, (tratV || []).length + 1), w = [...fecha];
+      if (!(tratV || []).length) w.push({ range: 'Tratativas!A1', values: [CAB_TRAT] });
+      if (novas.length) w.push({ range: `Tratativas!A${ini}`, values: novas });
+      if (w.length) await sh.escrever(REV, w);
+      console.log(`Tratativas: ${novas.length} novas linhas, ${fecha.length} encerradas.`);
+    } catch (e) { console.warn('Não gravei a aba Tratativas:', String(e.message || e).slice(0, 150)); }
   }
   if (simular) { console.log('EMAIL_SIMULAR=sim → não enviado'); process.exit(0); }
   const r = await fetch(hook, { method: 'POST', headers: { 'Content-Type': 'application/json; charset=utf-8' },

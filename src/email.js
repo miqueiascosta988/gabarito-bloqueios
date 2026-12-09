@@ -35,7 +35,7 @@ export function montaLinhas(valores, hoje) {
     const st = V(r, 'Status');
     const pend = !nota ? 'Sem nota' : !mot ? 'Sem motivo' : /^Sem regra|^Preencher/.test(st) ? 'Nota fora do padrão'
       : /^Revisar – sobrepõe/.test(st) ? 'Sobrepõe reserva' : '';
-    rows.push({ un, ini, fim, co, nota, mot, por, cat: V(r, 'Categoria'), predio: predio || 'Sem prédio', noites: dias(ini, fim) + 1, time: times[0], apoio: times.slice(1).join(' + '), sit,
+    rows.push({ bid: V(r, 'Block ID'), un, ini, fim, co, nota, mot, por, cat: V(r, 'Categoria'), predio: predio || 'Sem prédio', noites: dias(ini, fim) + 1, time: times[0], apoio: times.slice(1).join(' + '), sit,
       ativoHoje: ini <= hoje && hoje <= fim, ativoAmanha: ini <= amanha && amanha <= fim,
       diasAberto: ini <= hoje ? dias(ini, hoje) + 1 : 0, pend });
   }
@@ -236,7 +236,8 @@ export function porSubcat(rs) {
 export const RESP_MOTIVO = { 'Other': 'Reservas / Atendimento' };
 // Categoria vence o motivo: reforma longa é obra (Manutenção, regra 1100) e sem mobília é Implantação (regras 1104/1105).
 export const RESP_CAT = [[/REFORMA LONGA/, 'Manutenção'], [/SEM MOB/, 'Implantação']];
-export const respDe = r => (RESP_CAT.find(([re]) => re.test(String(r.cat || '').toUpperCase())) || [])[1] || RESP_MOTIVO[r.mot] || r.time;
+// Nota de manutenção vence o motivo "Outro": quem executa é a Manutenção (ex.: motivo Outro + "MANUTENÇÃO – AR-CONDICIONADO").
+export const respDe = r => (RESP_CAT.find(([re]) => re.test(String(r.cat || '').toUpperCase())) || [])[1] || (ehManut(r) || /^\s*manuten/i.test(nrmN(r.nota)) ? 'Manutenção' : '') || RESP_MOTIVO[r.mot] || r.time;
 export const RESP = l => [...new Set(l.flatMap(r => respDe(r) !== r.time ? [respDe(r)] : [r.time, ...String(r.apoio || '').split(' + ')]).filter(Boolean))].join(', ');
 export function porMotivo(rs) {
   const g = new Map(); for (const r of rs) { if (!g.has(r.mot)) g.set(r.mot, []); g.get(r.mot).push(r); }
@@ -253,9 +254,64 @@ export function situacao(rows) {
     am: rows.filter(r => r.ativoAmanha), fut: rows.filter(r => ['Entra amanhã', 'Próximos 7 dias'].includes(r.sit)) };
 }
 
+// ---------- Tratativas: o que cada time fez em cada bloqueio que pede ação ----------
+// Aba "Tratativas" da planilha de revisão. O robô acrescenta uma linha por bloqueio atrasado no SLA ou aberto há mais de 7 dias
+// (colunas A–I e O); o time preenche J–N (ação realizada, próximo passo, previsão, quem e quando). O robô nunca altera J–N.
+export const CAB_TRAT = ['Registrado em (robô)', 'Block ID', 'Unidade', 'Responsável', 'Subcategoria', 'Início', 'Por que está aqui', 'Nota', 'Sugestão do robô',
+  'Ação realizada', 'Próximo passo', 'Previsão', 'Quem registrou', 'Data da ação', 'Situação (robô)'];
+// Próximo passo sugerido pela nota (o primeiro que casar). Texto curto, acionável.
+export const SUGESTAO = [
+  [/sem energia|energia|enel|luz cortada|religa/, 'Consultar a conta na Enel (débito ou corte) e cobrar a religação do proprietário'],
+  [/sem agua|falta de agua|sabesp/, 'Consultar a Sabesp e o registro do condomínio; avisar o proprietário'],
+  [/orcamento|aprovacao/, 'Cobrar do proprietário a aprovação do orçamento, com prazo'],
+  [/aguardando propriet|retorno do propriet|propriet.*(retorno|resposta)/, 'Cobrar retorno do proprietário e registrar o prazo dado'],
+  [/goteira|infiltra|vazamento|mofo|umidade/, 'Achar a origem; se vier de vizinho ou área comum, acionar o condomínio por escrito'],
+  [/condom|sindic/, 'Cobrar do condomínio um retorno formal com data'],
+  [/fechadura|senha|tranca/, 'Trocar ou reparar a fechadura (SLA 1 dia)'],
+  [/internet|wi-?fi|roteador|modem/, 'Abrir chamado no provedor e registrar o protocolo'],
+  [/ar-?condicionado|\bar\b/, 'Agendar o técnico de ar-condicionado e registrar a data'],
+  [/geladeira|freezer|eletrodom|micro-?ondas|\btv\b|maquina de lavar|cooktop|fogao/, 'Reparar ou trocar o eletrodoméstico; se trocar, pedir aprovação do proprietário'],
+  [/troca|realoca/, 'Confirmar a realocação do hóspede e liberar a unidade'],
+  [/suja|limpeza/, 'GOV executa a limpeza e libera a unidade'],
+  [/sem mob|mobilia/, 'Confirmar a data de entrega do mobiliário com Implantação'],
+];
+export function leTratativas(valores) {   // linhas da aba (com cabeçalho) → { porBid: Map(bid → última ação), porSub: Map(sub → últimas ações), bids: Set }
+  const porBid = new Map(), porSub = new Map(), bids = new Map();
+  (valores || []).slice(1).forEach((l, i) => {
+    const x = { linha: i + 2, bid: String(l[1] || '').trim(), un: l[2] || '', sub: l[4] || '', acao: String(l[9] || '').trim(), prox: String(l[10] || '').trim(), prev: l[11] || '', por: l[12] || '', data: String(l[13] || '').trim(), sit: l[14] || '' };
+    if (!x.bid) return;
+    if (!bids.has(x.bid)) bids.set(x.bid, x);
+    if (x.acao) { porBid.set(x.bid, x); if (!porSub.has(x.sub)) porSub.set(x.sub, []); porSub.get(x.sub).push(x); }
+  });
+  return { porBid, porSub, bids };
+}
+export function sugestaoDe(r, trat = null) {
+  const n = nrmN(`${r.nota} ${r.cat || ''}`), f = SUGESTAO.find(([re]) => re.test(n));
+  let s = f ? f[1] : acaoDe(r);
+  const ant = trat?.porSub?.get(subcatDe(r))?.filter(x => x.bid !== r.bid).slice(-1)[0];
+  if (ant) s += ` · da última vez (${ant.un}${ant.data ? ', ' + ant.data : ''}): ${ant.acao}`;
+  return s;
+}
+// Bloqueios que pedem ação hoje: atrasados no SLA e abertos há mais de 7 dias (sem reforma: não há ação diária)
+export function filaAcao(rows) {
+  const at = rows.filter(r => r.ativoHoje).map(r => ({ ...r, s: statusSla(r) }));
+  const atrasados = at.filter(r => r.s.st === 'fora' && !ehReforma(r)).sort((x, y) => y.s.atraso - x.s.atraso);
+  const ja = new Set(atrasados.map(r => r.bid || r.un));
+  const longos = at.filter(r => r.s.aberto > 7 && !ehReforma(r) && !ja.has(r.bid || r.un)).sort((x, y) => y.s.aberto - x.s.aberto);
+  return { atrasados, longos };
+}
+// Linhas novas para a aba Tratativas (só bloqueios que ainda não estão lá)
+export function novasTratativas(rows, hoje, trat) {
+  const { atrasados, longos } = filaAcao(rows), tem = trat?.bids || new Map();
+  return [...atrasados.map(r => [r, 'Atrasado no SLA']), ...longos.map(r => [r, 'Aberto há mais de 7 dias'])].filter(([r]) => r.bid && !tem.has(r.bid))
+    .map(([r, por]) => [brd(hoje), r.bid, r.un, respDe(r), subcatDe(r), brd(r.ini), por, r.nota, sugestaoDe(r, trat), '', '', '', '', '', 'Aberto']);
+}
+
 // ---------- Versão simples (para bater o olho) ----------
-export function montaEmailSimples({ rows }, { hoje, logoUrl, painelUrl, teste = true, revisado = true, geradoEm = '', ind = null }) {
+export function montaEmailSimples({ rows }, { hoje, logoUrl, painelUrl, teste = true, revisado = true, geradoEm = '', ind = null, trat = null }) {
   const am = rows.filter(r => r.ativoAmanha), ent = rows.filter(r => r.sit === 'Entra hoje'), at = rows.filter(r => r.ativoHoje), lib = rows.filter(r => r.sit === 'Libera hoje'), fut = rows.filter(r => ['Entra amanhã', 'Próximos 7 dias'].includes(r.sit));
+  // listas do e-mail sem reforma (sem ação diária); reforma continua nos números do topo e no painel
+  const semRef = l => l.filter(r => !ehReforma(r)), nRef = at.filter(ehReforma).length;
   const [a, m, d] = hoje.split('-'), dia = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', timeZone: 'UTC' }).format(new Date(hoje + 'T12:00:00Z'));
   const porMot = rs => { const g = new Map(); for (const r of rs) { if (!g.has(r.mot)) g.set(r.mot, []); g.get(r.mot).push(r); } return [...g.entries()].sort((x, y) => y[1].length - x[1].length); };
   const resp = l => RESP(l).split(', ').join(' · ');
@@ -273,37 +329,32 @@ export function montaEmailSimples({ rows }, { hoje, logoUrl, painelUrl, teste = 
 <div style="font-size:11px;color:${C};padding:2px 0 8px">${sub}</div>${corpo}</td></tr>`;
   const cx = (n, l, cor = D) => `<td width="33%" align="center" style="padding:14px 6px;border:1px solid ${LINHA};border-radius:8px"><div style="font-size:26px;font-weight:600;color:${cor};line-height:1">${n}</div><div style="font-size:11px;color:${C};padding-top:6px">${l}</div></td>`;
   const big = (n, l, cor = D) => `<td width="33%" align="center" style="padding:14px 4px"><div style="font-size:28px;font-weight:600;color:${cor};line-height:1">${n}</div><div style="font-size:12px;color:${C};padding-top:6px">${l}</div></td>`;
-  const fila = filaPorTime(at);
-  const sem = fila.length ? '' : nenhum;
-  const linhaTime = f => `<tr>${tdS(`<b>${e(f.time)}</b>`, 'left', 'width:34%')}${tdS(f.ativos, 'center')}${tdS(f.fora.length ? `<b style="color:${M}">${f.fora.length}</b>` : '0', 'center')}${tdS(f.hoje.length, 'center')}${tdS(f.maisAntigo + ' d', 'center')}</tr>`;
-  const atrasados = fila.filter(f => f.fora.length).map(f => `<div style="font-size:12.5px;line-height:1.6;padding:6px 0;border-top:1px solid ${LINHA}"><b>${e(f.time)}</b> <span style="color:${C}">· ${f.fora.length} fora do SLA</span><br>${
-    f.fora.sort((x, y) => y.sla.atraso - x.sla.atraso).slice(0, 8).map(x => `${e(x.un)} <span style="color:${C}">(${x.sla.aberto} d de ${x.sla.dias} d · ${e(motivo(x.mot)[0])})</span>`).join(' · ')}${f.fora.length > 8 ? ` <span style="color:${C}">+ ${f.fora.length - 8} no painel</span>` : ''}</div>`).join('');
-  const ataque = `<tr><td style="padding:22px 28px 0"><div style="font-size:14px;font-weight:600">Como atacar hoje: fila por time e SLA</div>
-<div style="font-size:11px;color:${C};padding:2px 0 8px">Cada time trata os seus. Fora do SLA = aberto há mais dias que o prazo do tipo de bloqueio (tabela de SLA sugerido logo abaixo).</div>
-${sem}
-${atrasados ? `<div style="padding-top:4px;font-size:13px;font-weight:600">Prioridade: fora do SLA</div>${atrasados}` : `<div style="font-size:13px;color:${C}">Nenhum bloqueio fora do SLA hoje.</div>`}
-<div style="padding-top:12px;font-size:13px;font-weight:600">SLA sugerido (base do "fora do SLA")</div>
-<div style="font-size:11px;color:${C};padding:2px 0 6px">Prazo em dias corridos desde o início do bloqueio. Passou do prazo = fora do SLA.</div>
-<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${thS(['Tipo de bloqueio', 'O que se espera', 'SLA'])}${[MNT_GERAL, ...MNT_SUB.map(x => x.slice(1))].map(([g, t, med, dd]) => `<tr>${tdS(`<b>Manutenção › ${g} · ${t}</b>`, 'left', 'width:38%')}${tdS(`SLA médio medido: ${e(med)}`, 'left', `color:${C}`)}${tdS(`${dd} ${dd === 1 ? 'dia' : 'dias'}`, 'center', 'white-space:nowrap')}</tr>`).join('')}${SLA.map(([, dd, txt, nome]) => `<tr>${tdS(`<b>${e(nome)}</b>`, 'left', 'width:38%')}${tdS(e(txt.replace(/^[^:]*:\s*/, '')), 'left', `color:${C}`)}${tdS(dd == null ? 'sem SLA' : `${dd} ${dd === 1 ? 'dia' : 'dias'}`, 'center', 'white-space:nowrap')}</tr>`).join('')}<tr>${tdS('<b>Sem motivo ou sem nota</b>', 'left')}${tdS('quem criou classifica o bloqueio', 'left', `color:${C}`)}${tdS('1 dia', 'center')}</tr></table></td></tr>`;
   const tabUn = (cab, rs, cols) => !rs.length ? nenhum : `<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${thS(cab)}${rs.map(r => `<tr>${cols(r).map((c, k) => tdS(c, k > 2 ? 'center' : 'left', k === 0 ? 'white-space:nowrap' : '')).join('')}</tr>`).join('')}</table>`;
   const sec = (tit, n, sub, corpo) => `<tr><td style="padding:22px 28px 0"><div style="font-size:14px;font-weight:600">${tit} <span style="color:${C};font-weight:400">· ${n}</span></div><div style="font-size:11px;color:${C};padding:2px 0 8px">${sub}</div>${corpo}</td></tr>`;
   const sub = r => `${e(subcatDe(r))}`, rp = r => e(respDe(r));
-  const comSla = at.map(r => ({ ...r, s: statusSla(r) }));
-  const foraSla = comSla.filter(r => r.s.st === 'fora').sort((x, y) => y.s.atraso - x.s.atraso);
-  const acima7 = comSla.filter(r => r.s.aberto > 7 && !ehReforma(r)).sort((x, y) => y.s.aberto - x.s.aberto);
-  const secFin = sec('Finalizam hoje', lib.length, 'Unidades que saem do bloqueio e voltam para venda hoje.',
-    tabUn(['Unidade', 'Subcategoria', 'Responsável', 'Noites'], [...lib].sort((x, y) => x.un.localeCompare(y.un)), r => [`<b>${e(r.un)}</b>`, sub(r), rp(r), r.noites]));
-  const slaRow = (nome, txt, dd) => `<tr>${tdS(`<b>${e(nome)}</b>`, 'left', 'width:42%')}${tdS(e(txt), 'left', `color:${C}`)}${tdS(dd == null ? 'sem SLA' : `${dd} ${dd === 1 ? 'dia' : 'dias'}`, 'center', 'white-space:nowrap')}</tr>`;
-  const gabSla = `<div style="font-size:12px;font-weight:600;padding:0 0 4px">Prazo por tipo de bloqueio</div><div style="font-size:11px;color:${C};padding:0 0 6px">Dias corridos desde o início do bloqueio. Manutenção: SLA médio do relatório de manutenções da semana, arredondado para cima em dias (mínimo 1).</div>
-<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin-bottom:14px">${thS(['Tipo de bloqueio', 'O que se espera', 'SLA'])}${[MNT_GERAL, ...MNT_SUB.map(x => x.slice(1))].map(([g, t, med, dd]) => slaRow(`Manutenção › ${g} · ${t}`, `SLA médio medido: ${med}`, dd)).join('')}${SLA.filter(x => !x[4]).map(([, dd, txt, nome]) => slaRow(nome, txt.replace(/^[^:]*:\s*/, ''), dd)).join('')}${slaRow('Sem motivo ou sem nota', 'quem criou classifica o bloqueio', 1)}</table>`;
-  const secSla = sec('SLA: prazos e bloqueios atrasados', `${foraSla.length} atrasados`, 'Aberto há mais dias que o SLA do tipo de bloqueio. Do mais atrasado para o menos. Reformas ficam fora (acompanhadas em Ativos hoje por subcategoria).',
-    gabSla + `<div style="font-size:12px;font-weight:600;padding:4px 0 0">Atrasados, por time responsável</div>` + (!foraSla.length ? nenhum : [...new Set(foraSla.map(respDe))].map(t => ({ t, rs: foraSla.filter(r => respDe(r) === t) })).sort((x, y) => y.rs.length - x.rs.length)
-      .map(({ t, rs }) => `<div style="margin:12px 0 4px"><span style="display:inline-block;background:${M};color:#fff;font-size:11.5px;font-weight:600;padding:3px 9px;border-radius:10px">${e(t)}</span> <span style="font-size:11.5px;color:${C}">${rs.length} ${rs.length === 1 ? 'bloqueio' : 'bloqueios'} para verificar e tratar</span></div>
-<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${thS(['Unidade', 'Subcategoria e nota', 'Aberto', 'SLA'])}${rs.map(r => `<tr>${tdS(`<b>${e(r.un)}</b>`, 'left', 'white-space:nowrap;width:24%')}${tdS(`${sub(r)}<div style="font-size:11.5px;color:${C};padding-top:2px">${r.nota ? e(r.nota) : `<i style="color:${M}">sem nota</i>`}</div>`, 'left')}${tdS(`<b style="color:${M}">${r.s.aberto} d</b>`, 'center', 'white-space:nowrap')}${tdS(`${r.s.dias} d`, 'center', 'white-space:nowrap')}</tr>`).join('')}</table>`).join('')));
-  const secSub = sec('Ativos hoje por subcategoria', at.length, 'O que precisa ser feito em cada tipo de bloqueio e quem faz.',
-    !at.length ? nenhum : `<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${thS(['Subcategoria', 'O que fazer', 'Responsável', 'Qtd', 'Noites'])}${porSubcat(at).map(g => `<tr>${tdS(`<b>${e(g.sub)}</b>`, 'left', 'width:22%')}${tdS(e(g.acao), 'left', `color:${C};width:34%`)}${tdS(e(g.resp), 'left', 'width:26%')}${tdS(`<b>${g.qtd}</b>`, 'center')}${tdS(fmt(g.noites), 'center')}</tr>`).join('')}</table>`);
-  const sec7 = sec('Bloqueados há mais de 7 dias', acima7.length, 'Bloqueios ativos abertos há mais de 7 dias, do mais antigo para o mais novo.',
-    tabUn(['Unidade', 'Subcategoria', 'Responsável', 'Aberto', 'Até'], acima7, r => [`<b>${e(r.un)}</b>`, sub(r), rp(r), `${r.s.aberto} d`, `${br(r.fim)}/${r.fim.slice(2, 4)}`]));
+  const { atrasados, longos } = filaAcao(rows);
+  // Tratativa: última ação registrada pelo time (aba Tratativas) + sugestão do robô
+  const tratDe = r => {
+    const x = trat?.porBid?.get(r.bid);
+    const ult = x ? `<b>Última ação</b>${x.data ? ` (${e(x.data)}${x.por ? ', ' + e(x.por) : ''})` : ''}: ${e(x.acao)}${x.prox ? `<br><b>Próximo passo:</b> ${e(x.prox)}${x.prev ? ` · previsão ${e(x.prev)}` : ''}` : ''}`
+      : `<b style="color:${M}">Sem atualização registrada</b>`;
+    return `${ult}<div style="font-size:11px;color:${C};padding-top:3px">Sugestão: ${e(sugestaoDe(r, trat))}</div>`;
+  };
+  const linhaAcao = r => `<tr>${tdS(`<b>${e(r.un)}</b><div style="font-size:11px;color:${C};padding-top:2px">${e(subcatDe(r))}</div><div style="font-size:11px;color:${C}">${r.nota ? e(r.nota) : `<i style="color:${M}">sem nota</i>`}</div>`, 'left', 'width:36%')}${tdS(`<b style="color:${M}">${r.s.aberto} d</b>${r.s.dias != null ? `<div style="font-size:11px;color:${C}">SLA ${r.s.dias} d</div>` : ''}`, 'center', 'white-space:nowrap;width:12%')}${tdS(tratDe(r), 'left')}</tr>`;
+  const porTime = (rs, txt) => [...new Set(rs.map(respDe))].map(t => ({ t, l: rs.filter(r => respDe(r) === t) })).sort((x, y) => y.l.length - x.l.length)
+    .map(({ t, l }) => `<div style="margin:12px 0 4px"><span style="display:inline-block;background:${M};color:#fff;font-size:11.5px;font-weight:600;padding:3px 9px;border-radius:10px">${e(t)}</span> <span style="font-size:11.5px;color:${C}">${l.length} ${txt}</span></div>
+<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${thS(['Unidade e nota', 'Aberto', 'Tratativa do time'])}${l.map(linhaAcao).join('')}</table>`).join('');
+  const secSla = sec('Atrasados no SLA', atrasados.length, 'Aberto há mais dias que o SLA do tipo de bloqueio (tabela de SLA no painel). Cada time registra o que fez na aba Tratativas da planilha de revisão.',
+    !atrasados.length ? nenhum : porTime(atrasados, 'para tratar'));
+  const sec7 = sec('Abertos há mais de 7 dias', longos.length, 'Ainda dentro do SLA ou sem SLA, mas parados há mais de uma semana. Os já listados acima não se repetem.',
+    !longos.length ? nenhum : porTime(longos, 'para acompanhar'));
+  const secFin = sec('Finalizam hoje', semRef(lib).length, 'Unidades que saem do bloqueio e voltam para venda hoje.',
+    tabUn(['Unidade', 'Subcategoria', 'Responsável', 'Noites'], [...semRef(lib)].sort((x, y) => x.un.localeCompare(y.un)), r => [`<b>${e(r.un)}</b>`, sub(r), rp(r), r.noites]));
+  const secIni = sec('Iniciam hoje', semRef(ent).length, 'Bloqueios que começam hoje.',
+    tabUn(['Unidade', 'Subcategoria', 'Responsável', 'Até'], [...semRef(ent)].sort((x, y) => x.un.localeCompare(y.un)), r => [`<b>${e(r.un)}</b>`, sub(r), rp(r), br(r.fim)]));
+  const secSub = sec('Ativos hoje por subcategoria', semRef(at).length, 'O que precisa ser feito em cada tipo de bloqueio e quem faz.',
+    !semRef(at).length ? nenhum : `<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${thS(['Subcategoria', 'O que fazer', 'Responsável', 'Qtd', 'Noites'])}${porSubcat(semRef(at)).map(g => `<tr>${tdS(`<b>${e(g.sub)}</b>`, 'left', 'width:22%')}${tdS(e(g.acao), 'left', `color:${C};width:34%`)}${tdS(e(g.resp), 'left', 'width:26%')}${tdS(`<b>${g.qtd}</b>`, 'center')}${tdS(fmt(g.noites), 'center')}</tr>`).join('')}</table>`);
+  const divisor = t => `<tr><td style="padding:30px 28px 0"><div style="font-size:12px;font-weight:600;color:${C};text-transform:uppercase;letter-spacing:.6px;border-bottom:1px solid ${LINHA};padding-bottom:6px">${t}</div></td></tr>`;
   const titulo = `Bloqueios | ${d}/${m}/${a}`;
   const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
 <body style="margin:0;padding:0;background:#FFFFFF;font-family:Rubik,Arial,Helvetica,sans-serif;color:${D}">
@@ -320,13 +371,17 @@ ${ind ? `<tr><td style="padding:12px 28px 0"><table width="100%" cellpadding="0"
 <table width="100%" cellpadding="0" cellspacing="0"><tr><td style="font-size:13px;font-weight:600">Noites do mês</td><td align="right" style="font-size:13px"><span style="color:${C}">disponíveis</span> <b>${fmt(ind.noitesDisp)}</b> &nbsp;×&nbsp; <span style="color:${C}">bloqueadas</span> <b style="color:${M}">${fmt(ind.noitesBloq)}</b></td></tr></table>
 <table width="100%" cellpadding="0" cellspacing="0" style="margin-top:10px;background:${LINHA};border-radius:4px"><tr><td width="${Math.max(1, Math.min(100, ind.pctNoites)).toFixed(1)}%" style="background:${M};height:12px;border-radius:4px;font-size:0;line-height:12px">&nbsp;</td><td style="font-size:0">&nbsp;</td></tr></table>
 <div style="font-size:11px;color:${C};padding-top:6px">${fmt(ind.pctNoites, 1)}% das noites do mês bloqueadas · ${ind.diasMes} noites × ${fmt(ind.inventario)} unidades</div></td></tr></table></td></tr>` : ''}
-${secFin}
+${divisor('Ações')}
 ${secSla}
 ${sec7}
+${divisor('Informações do dia')}
+${secFin}
+${secIni}
 ${secSub}
-${bloco('Edifícios', at, 'Bloqueios ativos hoje por prédio, do maior para o menor.', tabPredio(at))}
-${bloco('Previsão de ativos futuros', fut, 'Entram amanhã e nos próximos 7 dias.')}
-${painelUrl ? `<tr><td style="padding:22px 28px 0"><a href="${e(painelUrl)}" style="color:${M};font-size:13px;font-weight:600;text-decoration:none">Ver as unidades e o histórico no painel →</a></td></tr>` : ''}
+${bloco('Edifícios', semRef(at), 'Bloqueios ativos hoje por prédio, do maior para o menor.', tabPredio(semRef(at)))}
+${bloco('Previsão de ativos futuros', semRef(fut), 'Entram amanhã e nos próximos 7 dias.')}
+${nRef ? `<tr><td style="padding:14px 28px 0;font-size:11.5px;color:${C}">${nRef} ${nRef === 1 ? 'unidade em reforma segue' : 'unidades em reforma seguem'} nos números do topo e no painel, fora das listas (sem ação diária).</td></tr>` : ''}
+${painelUrl ? `<tr><td style="padding:22px 28px 0"><a href="${e(painelUrl)}" style="color:${M};font-size:13px;font-weight:600;text-decoration:none">Ver as unidades, o histórico e a tabela de SLA no painel →</a></td></tr>` : ''}
 <tr><td style="padding:24px 28px 8px;font-size:11px;color:${C};line-height:1.5;border-top:1px solid ${LINHA}">Inventário 360 Suítes: unidades com status Ativa na Guesty${ind?.opPropria ? `, sem as ${ind.opPropria} unidades de Operação Própria (Vabimob)` : ', sem Operação Própria (Vabimob)'}. Tabelas operacionais sem Housi e Operação Própria. Integração e Saída não contam como bloqueio.${geradoEm ? ' Gerado em ' + e(geradoEm) + '.' : ''}<br>360 Suítes · Relacionamento com Proprietário</td></tr>
 </table></td></tr></table></body></html>`;
   return { assunto: `${teste ? '[TESTE] ' : ''}${titulo}${revisado ? '' : ' (não revisado)'}`, html, n: { ativos: at.length, liberados: lib.length, futuros: fut.length } };

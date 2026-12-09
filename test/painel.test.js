@@ -56,3 +56,40 @@ test('SLA: fora, vence hoje e sem SLA; responsável por categoria', async () => 
   const f = filaPorTime([{ cat: 'MANUTENÇÃO', mot: 'Maintenance', time: 'Manutenção', diasAberto: 9 }, { cat: 'TROCA', mot: 'Other', time: 'Y', diasAberto: 1 }]);
   assert.deepEqual(f.map(x => [x.time, x.ativos, x.fora.length]), [['Manutenção', 1, 1], ['Reservas / Atendimento', 1, 0]]);
 });
+
+import { respDe, sugestaoDe, filaAcao, novasTratativas, leTratativas, CAB_TRAT, montaEmailSimples } from '../src/email.js';
+const lin = (o) => ({ bid: 'b1', un: 'X1', ini: '2026-12-01', fim: '2026-12-20', co: '2026-12-21', nota: '', mot: 'Maintenance', cat: '', predio: 'P', noites: 20, time: 'Manutenção', apoio: '', sit: 'Em andamento', ativoHoje: true, ativoAmanha: true, diasAberto: 9, pend: '', ...o });
+
+test('nota de manutenção com motivo Outro vai para Manutenção', () => {
+  assert.equal(respDe(lin({ mot: 'Other', cat: 'MANUTENÇÃO', nota: 'MANUTENÇÃO – AR-CONDICIONADO', time: 'Reservas / Atendimento' })), 'Manutenção');
+  assert.equal(respDe(lin({ mot: 'Other', cat: 'TROCA', nota: 'TROCA – HM123', time: 'Reservas / Atendimento' })), 'Reservas / Atendimento');
+});
+test('sugestão do robô pela nota e aprendizado pela subcategoria', () => {
+  assert.match(sugestaoDe(lin({ mot: 'Emergency out of order', cat: 'EMERGÊNCIA', nota: 'SEM ENERGIA – AGUARDANDO PROPRIETÁRIO' })), /Enel/);
+  const trat = leTratativas([CAB_TRAT, ['', 'b9', 'Y2', '', 'Manutenção › Corretiva · Fechadura', '', '', '', '', 'Trocado o miolo', '', '', 'Ana', '05/12', '']]);
+  assert.match(sugestaoDe(lin({ cat: 'MANUTENÇÃO', nota: 'MANUTENÇÃO – FECHADURA' }), trat), /da última vez \(Y2, 05\/12\): Trocado o miolo/);
+});
+test('fila de ação: sem reforma e sem repetir atrasados nos +7 dias', () => {
+  const rows = [lin({ bid: 'a', cat: 'MANUTENÇÃO', nota: 'MANUTENÇÃO – FECHADURA', diasAberto: 9 }), lin({ bid: 'r', cat: 'REFORMA LONGA', diasAberto: 90 }),
+    lin({ bid: 'p', mot: 'Owner block', cat: 'PROPRIETÁRIO', diasAberto: 12 })];
+  const { atrasados, longos } = filaAcao(rows);
+  assert.deepEqual(atrasados.map(r => r.bid), ['a']);
+  assert.deepEqual(longos.map(r => r.bid), ['p']);
+});
+test('tratativas novas não repetem bloqueio já registrado e deixam J–N vazias', () => {
+  const rows = [lin({ bid: 'a', cat: 'MANUTENÇÃO', nota: 'MANUTENÇÃO – FECHADURA' }), lin({ bid: 'b', cat: 'MANUTENÇÃO', nota: 'MANUTENÇÃO – GOTEIRA' })];
+  const trat = leTratativas([CAB_TRAT, ['', 'a', 'X1']]);
+  const n = novasTratativas(rows, '2026-12-09', trat);
+  assert.equal(n.length, 1); assert.equal(n[0][1], 'b'); assert.equal(n[0].length, CAB_TRAT.length);
+  assert.deepEqual(n[0].slice(9, 14), ['', '', '', '', '']);
+});
+test('e-mail: ações antes das informações, sem SLA e sem reforma nas listas', () => {
+  const rows = [lin({ bid: 'a', un: 'BK302', mot: 'Emergency out of order', cat: 'EMERGÊNCIA', nota: 'SEM ENERGIA', time: 'Relacionamento c/ Proprietário (RP)' }),
+    lin({ bid: 'r', un: 'HT1501', cat: 'REFORMA LONGA', diasAberto: 90 }), lin({ bid: 'i', un: 'NOVO1', ini: '2026-12-09', sit: 'Entra hoje', diasAberto: 1 })];
+  const { html } = montaEmailSimples({ rows }, { hoje: '2026-12-09', logoUrl: '', painelUrl: 'x', ind: null });
+  assert.ok(html.indexOf('Atrasados no SLA') < html.indexOf('Finalizam hoje'));
+  assert.ok(html.includes('Iniciam hoje')); assert.ok(html.includes('NOVO1'));
+  assert.ok(!html.includes('Prazo por tipo de bloqueio'));
+  assert.ok(!html.includes('HT1501')); assert.ok(html.includes('em reforma segue'));
+  assert.ok(html.includes('Sem atualização registrada')); assert.ok(html.includes('Enel'));
+});
