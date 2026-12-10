@@ -51,3 +51,8 @@ test('ambígua de reserva marca o team-customer e lista a unidade', () => {
   assert.match(t, /<!subteam\^S09KAJK51NZ>/); assert.match(t, /\*MC331\* \(10\/12–11\/12\): "uh ocupada" · criado por ana\.silva/);
   assert.equal(mensagemAmbReservas([], 'X'), '');
 });
+import { mensagemEscalaPessoa } from '../src/semclass.js';
+test('segundo aviso vai no privado com as mesmas sugestões', () => {
+  const t = mensagemEscalaPessoa([{ un: 'HT1302', ini: '2026-12-08', fim: '2026-12-08', nota: 'VISITA - FÁBIO', problema: 'sem regra', opcoes: null }]);
+  assert.match(t, /Segundo aviso/); assert.match(t, /HT1302/); assert.doesNotMatch(t, /<@/);
+});

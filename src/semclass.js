@@ -91,6 +91,11 @@ export function mensagemEscala(itens, ids = {}) {
     ...itens.map(b => { const m = b.opcoes ? (b.opcoes[0] ? `nota sugerida: \`${b.opcoes[0]}\`` : 'reescrever a nota no padrão') : (sugereMotivo(b.nota) ? `motivo sugerido: *${sugereMotivo(b.nota)}*` : 'preencher nota e motivo');
       return `• *${b.un}* · ${br(b.ini)}–${br(b.fim)} · "${b.nota || '—'}" → _${b.problema}_ · ${ids[b.por] ? `<@${ids[b.por]}>` : b.por} · ${m}`; })].join('\n');
 }
+// Escalada no PRIVADO: quem criou nem sempre está no canal do time, então a cobrança repetida vai sempre por mensagem privada.
+export function mensagemEscalaPessoa(itens) {
+  const corpo = mensagemPessoa(itens).split('\n').slice(1);   // mesmas linhas e sugestões da 1ª mensagem
+  return [`:rotating_light: *Segundo aviso:* ${itens.length > 1 ? `estes ${itens.length} bloqueios continuam` : 'este bloqueio continua'} sem correção há mais de 1 dia. Pode ajustar a nota/motivo na Guesty hoje?`, ...corpo].join('\n');
+}
 // estado antigo (lista de IDs) vira { id: data } com a data de hoje
 export function lerAvisos(txt, hoje) {
   let v; try { v = JSON.parse(txt || '{}'); } catch { v = {}; }

@@ -9,7 +9,7 @@ import { criaGuesty } from './guesty.js';
 import { postaSlack, dmPorEmail, idPorEmail } from './slack.js';
 import { lerAbaTime, chavesTime, mudou, mensagemTime } from './detalhado.js';
 import { segmento, ABAS } from './distribui.js';
-import { pendencias, pendenciasAmbiguas, mensagemPessoa, mensagemCanal, paraEscalar, mensagemEscala, lerAvisos } from './semclass.js';
+import { pendencias, pendenciasAmbiguas, mensagemPessoa, mensagemCanal, paraEscalar, mensagemEscala, mensagemEscalaPessoa, lerAvisos } from './semclass.js';
 import { leOficial, notaAmbigua } from './regras-oficial.js';
 import { extraiCodigo, ehEarlyCheckout, lateOuEarly, notaLateEarly } from './codigo-reserva.js';
 import { analisa, mensagem as msgMnt } from './manutencao.js';
@@ -225,14 +225,24 @@ try {
     catch (e) { log2.push(`falhou ${email}: ${e.slack || e.message}`); sistema.push(...itens); }  // não achou a pessoa: vai para o canal
   }
   if (sistema.length) { const t = mensagemCanal(sistema) + await link('Sem classificação'); const r = await envia(CANAL_SC, t); if (/Avisado/.test(r)) sistema.forEach(b => enviados.add(b.id)); log2.push(`canal: ${sistema.length} (${r})`); }
-  // ---------- Escalada: avisado no privado e não corrigido em 1 dia corrido -> canal do time, citando a pessoa
+  // ---------- Escalada: avisado no privado e não corrigido em 1 dia corrido -> NOVA mensagem privada (quem criou pode não estar no canal).
+  // Só vai para o canal do time (citando a pessoa) se a mensagem privada falhar.
   const [cfgSlack] = await sh.ler(POR_TIPO, ["'Slack'!A2:D"]);
   const CFG_T = Object.fromEntries((cfgSlack || []).filter(r => r[0]).map(r => [String(r[0]).trim(), { canal: String(r[1] || '').trim(), grupos: String(r[2] || '').split(/[,;\s]+/).filter(Boolean), ativo: !/^n(ao|ão)$/i.test(String(r[3] || 'Sim').trim()) }]));
   const canalDe = b => { const a = b.opcoes ? (ABAS[segmento(b.nota, '').seg] || ['Sem classificação'])[0] : 'Sem classificação'; const c = CFG_T[a]; return c && c.ativo && /^[CG]/.test(c.canal) ? c.canal : CANAL_SC; };
-  const esc = paraEscalar(pend, avisos, hoje), porCanal = new Map(), ids = {};
-  for (const b of esc) { const c = canalDe(b); if (!porCanal.has(c)) porCanal.set(c, []); porCanal.get(c).push(b); }
+  const esc = paraEscalar(pend, avisos, hoje), ids = {};
   if (tok) for (const b of esc) if (!(b.por in ids)) ids[b.por] = await idPorEmail(tok, b.por).catch(() => null);
-  for (const [c, itens] of porCanal) { const r = await envia(c, mensagemEscala(itens, ids) + await link('Sem classificação')); log2.push(`escalado ${c}: ${itens.length} (${r})`); }
+  const escPorPessoa = new Map(), escFalhou = [];
+  for (const b of esc) { if (!escPorPessoa.has(b.por)) escPorPessoa.set(b.por, []); escPorPessoa.get(b.por).push(b); }
+  for (const [email, itens] of escPorPessoa) {
+    const t = mensagemEscalaPessoa(itens) + await link('Sem classificação') + '\n_Se tiver dúvida ou precisar explicar algum caso, responda aqui nesta conversa._';
+    if (SIMULAR || !tok) { log2.push(`[${SIMULAR ? 'simulado' : 'sem SLACK_BOT_TOKEN'}] 2º aviso DM ${email}: ${itens.length}`); if (SIMULAR) log(`--- 2º aviso DM ${email} ---\n` + t); continue; }
+    try { await dmPorEmail(tok, email, t); log2.push(`2º aviso DM ${email}: ${itens.length}`); }
+    catch (e) { log2.push(`2º aviso falhou ${email}: ${e.slack || e.message}`); escFalhou.push(...itens); }
+  }
+  const porCanalF = new Map();
+  for (const b of escFalhou) { const c = canalDe(b); if (!porCanalF.has(c)) porCanalF.set(c, []); porCanalF.get(c).push(b); }
+  for (const [c, itens] of porCanalF) { const r = await envia(c, mensagemEscala(itens, ids) + await link('Sem classificação')); log2.push(`escalado no canal (DM falhou) ${c}: ${itens.length} (${r})`); }
   const novoAvisos = Object.fromEntries(pend.filter(b => avisos[b.id] || enviados.has(b.id)).map(b => [b.id, avisos[b.id] || hoje]));
   await sh.escrever(P, [{ range: `'${ABA}'!A13:B15`, values: [['Sem classificação – último resultado', `${agora} · ${pend.length} pendentes · ${novosS.length} novos · ${esc.length} escalados · ${log2.join(' · ') || 'nada a enviar'}`],
     ['Estado sem classificação (não editar)', SIMULAR ? ((estS[0] || [])[0] || '{}') : JSON.stringify(novoAvisos)], ['Pessoas avisadas', [...porPessoa.keys()].join(', ')]] },
