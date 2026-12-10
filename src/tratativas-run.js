@@ -222,13 +222,20 @@ try {
   const novosS = pend.filter(b => !antesS.has(b.id) || (segundaS && b.humano)), porPessoa = new Map(), sistema = [];
   for (const b of novosS) { if (antesS.has(b.id) && !b.humano) continue; if (b.humano) { if (!porPessoa.has(b.por)) porPessoa.set(b.por, []); porPessoa.get(b.por).push(b); } else sistema.push(b); }
   // DMs de cobrança saem pelo Slack do Miqueias (SLACK_USER_TOKEN); sem ele, pelo bot. A marca no rodapé permite ler as respostas depois.
+  // DM_PELO=claude (padrão): o robô NÃO envia DM. Grava cada mensagem na aba "Fila DMs" da planilha de revisão e a tarefa
+  // agendada do Claude envia pelo Slack do Miqueias (10:30 e 14:00, seg–sex). DM_PELO=bot volta ao envio pelo bot.
+  const PELO = env('DM_PELO', 'claude').toLowerCase(), REVP = env('REVISAO_PLANILHA_ID', '1b3sgaZ1jLHoa8_0XGLi9gsmHkAGDsIgeWwIZPnlQ3q8'), fila = [];
   const tokU = env('SLACK_USER_TOKEN', ''), tok = tokU || env('SLACK_BOT_TOKEN', ''), enviados = new Set(), log2 = [];
   const assina = t => tokU ? `${t}\n\n_${MARCA}_` : t;
-  log(`Cobranças privadas enviadas ${tokU ? 'pelo Slack do Miqueias (token de usuário)' : 'pelo bot'}.`);
+  const dm = async (email, texto, tipo, itens) => {
+    if (PELO === 'claude') { fila.push([agora, email, tipo, itens.map(b => b.un).join(', '), itens.map(b => b.id).join(', '), texto, 'Pendente', '', '']); return; }
+    await dmPorEmail(tok, email, assina(texto));
+  };
+  log(`Cobranças privadas: ${PELO === 'claude' ? 'vão para a aba "Fila DMs" (envio pela tarefa agendada do Claude, Slack do Miqueias)' : tokU ? 'pelo Slack do Miqueias (token de usuário)' : 'pelo bot'}.`);
   for (const [email, itens] of porPessoa) {
     const t = mensagemPessoa(itens, itens.every(b => antesS.has(b.id))) + await link('Sem classificação') + '\n_Se tiver dúvida ou precisar explicar algum caso, responda aqui nesta conversa._';
-    if (SIMULAR || !tok) { log2.push(`[${SIMULAR ? 'simulado' : 'sem SLACK_BOT_TOKEN'}] DM ${email}: ${itens.length}`); if (SIMULAR) log(`--- DM ${email} ---\n` + t); continue; }
-    try { await dmPorEmail(tok, email, assina(t)); itens.forEach(b => enviados.add(b.id)); log2.push(`DM ${email}: ${itens.length}`); }
+    if (SIMULAR || (!tok && PELO !== 'claude')) { log2.push(`[${SIMULAR ? 'simulado' : 'sem SLACK_BOT_TOKEN'}] DM ${email}: ${itens.length}`); if (SIMULAR) log(`--- DM ${email} ---\n` + t); continue; }
+    try { await dm(email, t, '1º aviso', itens); itens.forEach(b => enviados.add(b.id)); log2.push(`${PELO === 'claude' ? 'fila ' : ''}DM ${email}: ${itens.length}`); }
     catch (e) { log2.push(`falhou ${email}: ${e.slack || e.message}`); sistema.push(...itens); }  // não achou a pessoa: vai para o canal
   }
   if (sistema.length) { const t = mensagemCanal(sistema) + await link('Sem classificação'); const r = await envia(CANAL_SC, t); if (/Avisado/.test(r)) sistema.forEach(b => enviados.add(b.id)); log2.push(`canal: ${sistema.length} (${r})`); }
@@ -243,13 +250,23 @@ try {
   for (const b of esc) { if (!escPorPessoa.has(b.por)) escPorPessoa.set(b.por, []); escPorPessoa.get(b.por).push(b); }
   for (const [email, itens] of escPorPessoa) {
     const t = mensagemEscalaPessoa(itens) + await link('Sem classificação') + '\n_Se tiver dúvida ou precisar explicar algum caso, responda aqui nesta conversa._';
-    if (SIMULAR || !tok) { log2.push(`[${SIMULAR ? 'simulado' : 'sem SLACK_BOT_TOKEN'}] 2º aviso DM ${email}: ${itens.length}`); if (SIMULAR) log(`--- 2º aviso DM ${email} ---\n` + t); continue; }
-    try { await dmPorEmail(tok, email, assina(t)); log2.push(`2º aviso DM ${email}: ${itens.length}`); }
+    if (SIMULAR || (!tok && PELO !== 'claude')) { log2.push(`[${SIMULAR ? 'simulado' : 'sem SLACK_BOT_TOKEN'}] 2º aviso DM ${email}: ${itens.length}`); if (SIMULAR) log(`--- 2º aviso DM ${email} ---\n` + t); continue; }
+    try { await dm(email, t, '2º aviso', itens); log2.push(`${PELO === 'claude' ? 'fila ' : ''}2º aviso DM ${email}: ${itens.length}`); }
     catch (e) { log2.push(`2º aviso falhou ${email}: ${e.slack || e.message}`); escFalhou.push(...itens); }
   }
   const porCanalF = new Map();
   for (const b of escFalhou) { const c = canalDe(b); if (!porCanalF.has(c)) porCanalF.set(c, []); porCanalF.get(c).push(b); }
   for (const [c, itens] of porCanalF) { const r = await envia(c, mensagemEscala(itens, ids) + await link('Sem classificação')); log2.push(`escalado no canal (DM falhou) ${c}: ${itens.length} (${r})`); }
+  if (fila.length && !SIMULAR) {
+    const CABF = ['Gerado em', 'Pessoa (e-mail)', 'Tipo', 'Unidades', 'Block IDs', 'Mensagem', 'Status', 'Enviado em', 'Link da mensagem'];
+    const meta = await sh.api.spreadsheets.get({ spreadsheetId: REVP, fields: 'sheets.properties.title' });
+    if (!meta.data.sheets.some(x => x.properties.title === 'Fila DMs'))
+      await sh.api.spreadsheets.batchUpdate({ spreadsheetId: REVP, requestBody: { requests: [{ addSheet: { properties: { title: 'Fila DMs', gridProperties: { frozenRowCount: 1 } } } }] } });
+    const [fv] = await sh.ler(REVP, ["'Fila DMs'!A1:A"]);
+    const ini = Math.max((fv || []).length, 1) + 1;
+    await sh.escrever(REVP, [{ range: "'Fila DMs'!A1:I1", values: [CABF] }, { range: `'Fila DMs'!A${ini}:I${ini + fila.length - 1}`, values: fila }]);
+    log2.push(`${fila.length} mensagem(ns) na Fila DMs`);
+  }
   const novoAvisos = Object.fromEntries(pend.filter(b => avisos[b.id] || enviados.has(b.id)).map(b => [b.id, avisos[b.id] || hoje]));
   await sh.escrever(P, [{ range: `'${ABA}'!A13:B15`, values: [['Sem classificação – último resultado', `${agora} · ${pend.length} pendentes · ${novosS.length} novos · ${esc.length} escalados · ${log2.join(' · ') || 'nada a enviar'}`],
     ['Estado sem classificação (não editar)', SIMULAR ? ((estS[0] || [])[0] || '{}') : JSON.stringify(novoAvisos)], ['Pessoas avisadas', [...porPessoa.keys()].join(', ')]] },
