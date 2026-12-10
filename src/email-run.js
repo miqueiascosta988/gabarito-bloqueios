@@ -45,12 +45,16 @@ try {
     if (!token) throw new Error('Token da 360Suites ausente: e-mail não enviado (não dá para conferir bloqueios removidos)');
     const g = criaGuesty(token, CFG.intervaloMs);
     const lids = [...new Set(base.rows.map(r => r.lid).filter(Boolean))].map(id => ({ id }));
-    const ate = base.rows.reduce((m, r) => (r.fim > m ? r.fim : m), hoje);
-    const { blocks, naoLidos } = await lerBloqueios(g, lids, hoje, ate, 20);
+    // período lido = do menor "fim" ao maior "fim": cobre o último dia de cada bloqueio, inclusive os que terminaram ontem
+    // (liberam hoje). Ler só a partir de hoje marcava esses como "removidos" por engano.
+    const fins = base.rows.map(r => r.fim).filter(Boolean).sort();
+    const desde = fins[0] && fins[0] < hoje ? fins[0] : hoje, ate = fins.length && fins[fins.length - 1] > hoje ? fins[fins.length - 1] : hoje;
+    const { blocks, naoLidos } = await lerBloqueios(g, lids, desde, ate, 20);
     const nl = new Set(naoLidos.map(x => x.id));
-    const r = filtraRemovidos(base, new Set(blocks.map(b => b.id)), new Set(lids.map(x => x.id).filter(id => !nl.has(id))));
+    const r = filtraRemovidos(base, blocks, new Set(lids.map(x => x.id).filter(id => !nl.has(id))));
     base = r.base;
     console.log(`Conferência Guesty: ${lids.length} unidades, ${r.removidos.length} bloqueio(s) já removido(s) fora do e-mail${r.removidos.length ? ': ' + r.removidos.map(x => `${x.un} ${x.ini}–${x.fim}`).join(', ') : ''}${nl.size ? `; ${nl.size} unidade(s) não lida(s), mantidas` : ''}.`);
+    if (r.idMudou.length) console.log(`  Mantidos (ID mudou na Guesty, mas a unidade segue bloqueada no período): ${r.idMudou.map(x => `${x.un} ${x.ini}–${x.fim}`).join(', ')}`);
   }
   // inventário ativo (Unidades Ativas Guesty, Status = Ativa) → % bloqueado e noites do mês
   let ind = null;

@@ -426,11 +426,15 @@ export function montaPainel({ rows }, { hoje, ind = null, geradoEm = '' }) {
 
 // Conferência ao vivo: tira do e-mail os bloqueios que não existem mais na Guesty (a VF pode ser de horas antes).
 // vivos = Set de Block IDs lidos agora; lidos = Set de listings lidos com sucesso (listing não lido → mantém, por cautela).
+// vivos: Set de IDs ou lista de bloqueios { id, lid, ini, fim }. Se o ID sumiu mas a unidade ainda tem bloqueio manual
+// cobrindo o período (a Guesty divide/recria o bloqueio quando outro é lançado por cima), NÃO é removido: fica no e-mail.
 export function filtraRemovidos(base, vivos, lidos) {
-  const removidos = [];
+  const lista = vivos instanceof Set ? [...vivos].map(id => ({ id })) : vivos;
+  const ids = new Set(lista.map(b => b.id)), removidos = [], idMudou = [];
   const rows = base.rows.filter(r => {
-    if (!r.bid || !r.lid || !lidos.has(r.lid) || vivos.has(r.bid)) return true;
+    if (!r.bid || !r.lid || !lidos.has(r.lid) || ids.has(r.bid)) return true;
+    if (lista.some(b => b.lid === r.lid && b.ini <= r.fim && b.fim >= r.ini)) { idMudou.push(r); return true; }
     removidos.push(r); return false;
   });
-  return { base: { rows, excl: { ...base.excl, removidoGuesty: removidos.length } }, removidos };
+  return { base: { rows, excl: { ...base.excl, removidoGuesty: removidos.length } }, removidos, idMudou };
 }

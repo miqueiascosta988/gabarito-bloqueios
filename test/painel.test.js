@@ -100,3 +100,8 @@ test('bloqueio removido na Guesty sai do e-mail; listing não lido é mantido', 
   const r = filtraRemovidos(base, new Set(['b2']), new Set(['L1', 'L2']));
   assert.deepEqual(r.base.rows.map(x => x.un), ['X', 'Y']); assert.equal(r.removidos[0].un, 'NT31');
 });
+test('bloqueio sobreposto/dividido (ID mudou) continua no e-mail', () => {
+  const base = { rows: [{ bid: 'old', lid: 'L1', un: 'BK1007', ini: '2026-12-08', fim: '2027-01-03' }], excl: {} };
+  const r = filtraRemovidos(base, [{ id: 'novo', lid: 'L1', ini: '2026-12-11', fim: '2027-01-03' }], new Set(['L1']));
+  assert.equal(r.base.rows.length, 1); assert.equal(r.idMudou[0].un, 'BK1007'); assert.equal(r.removidos.length, 0);
+});
