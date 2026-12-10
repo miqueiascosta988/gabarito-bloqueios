@@ -10,12 +10,16 @@ export const unidades = (...txt) => [...new Set(txt.join(' ').match(UN) || [])].
 const dataSP = ts => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' }).format(new Date(Number(ts) * 1000));
 
 // msgs: histórico de UMA conversa privada, do mais novo para o mais antigo (formato da API do Slack)
-export function extraiRespostas(msgs, botUser, jaVistos) {
+// marca: no modo "Slack do Miqueias" (token de usuário) só conta resposta a uma mensagem que tenha a marca da cobrança;
+// qualquer outra mensagem do Miqueias na conversa encerra o contexto (conversa pessoal nunca entra na planilha).
+export const MARCA = 'Cobrança Bloqueios 360';
+export function extraiRespostas(msgs, botUser, jaVistos, marca = '') {
   const ord = [...msgs].sort((a, b) => Number(a.ts) - Number(b.ts));
   const out = []; let ultimaDoBot = '';
   for (const m of ord) {
-    const doBot = m.bot_id || m.user === botUser;
-    if (doBot) { ultimaDoBot = m.text || ''; continue; }
+    const doBot = (!marca && m.bot_id) || m.user === botUser;
+    if (doBot) { ultimaDoBot = !marca || String(m.text || '').includes(marca) ? (m.text || '') : ''; continue; }
+    if (marca && !ultimaDoBot) continue;
     if (!m.user || m.subtype || !String(m.text || '').trim() || jaVistos.has(m.ts)) continue;
     out.push({ ts: m.ts, user: m.user, texto: m.text.trim(), contexto: ultimaDoBot });
   }
@@ -30,7 +34,7 @@ async function api(token, metodo, params) {
   return j;
 }
 
-export async function coletaRespostas(token, { dias = 3, jaVistos = new Set(), excluir = [] } = {}) {
+export async function coletaRespostas(token, { dias = 3, jaVistos = new Set(), excluir = [], marca = '' } = {}) {
   const bot = (await api(token, 'auth.test', {})).user_id;
   const oldest = String(Math.floor(Date.now() / 1000) - dias * 86400);
   const ims = []; let cursor = '';
@@ -41,7 +45,7 @@ export async function coletaRespostas(token, { dias = 3, jaVistos = new Set(), e
   const emails = new Map(), linhas = [];
   for (const c of ims) {
     const h = await api(token, 'conversations.history', { channel: c.id, oldest, limit: '200' });
-    for (const r of extraiRespostas(h.messages || [], bot, jaVistos)) {
+    for (const r of extraiRespostas(h.messages || [], bot, jaVistos, marca)) {
       if (!emails.has(r.user)) emails.set(r.user, (await api(token, 'users.info', { user: r.user }).catch(() => ({}))).user?.profile?.email || '');
       const email = emails.get(r.user);
       if (excluir.includes(email)) continue;
@@ -49,6 +53,7 @@ export async function coletaRespostas(token, { dias = 3, jaVistos = new Set(), e
         r.contexto.replace(/\s+/g, ' ').slice(0, 300), r.ts, '', '', '', '', '', 'DM']);
     }
   }
+  if (marca) return linhas.sort((a, b) => Number(a[6]) - Number(b[6]));   // token de usuário: só as DMs de cobrança
   // Threads das mensagens do bot nos canais (escaladas e avisos detalhados)
   const canais = []; cursor = '';
   try {

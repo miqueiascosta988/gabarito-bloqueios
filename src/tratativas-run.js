@@ -7,6 +7,7 @@ import { CFG, hojeSP, agoraSP, addDia } from './config.js';
 import { criaSheets } from './sheets.js';
 import { criaGuesty } from './guesty.js';
 import { postaSlack, dmPorEmail, idPorEmail } from './slack.js';
+import { MARCA } from './respostas.js';
 import { lerAbaTime, chavesTime, mudou, mensagemTime } from './detalhado.js';
 import { segmento, ABAS } from './distribui.js';
 import { pendencias, pendenciasAmbiguas, mensagemPessoa, mensagemCanal, paraEscalar, mensagemEscala, mensagemEscalaPessoa, lerAvisos } from './semclass.js';
@@ -220,11 +221,14 @@ try {
   // novos sempre; às segundas, lembrete para quem ainda tem pendência já perguntada
   const novosS = pend.filter(b => !antesS.has(b.id) || (segundaS && b.humano)), porPessoa = new Map(), sistema = [];
   for (const b of novosS) { if (antesS.has(b.id) && !b.humano) continue; if (b.humano) { if (!porPessoa.has(b.por)) porPessoa.set(b.por, []); porPessoa.get(b.por).push(b); } else sistema.push(b); }
-  const tok = env('SLACK_BOT_TOKEN', ''), enviados = new Set(), log2 = [];
+  // DMs de cobrança saem pelo Slack do Miqueias (SLACK_USER_TOKEN); sem ele, pelo bot. A marca no rodapé permite ler as respostas depois.
+  const tokU = env('SLACK_USER_TOKEN', ''), tok = tokU || env('SLACK_BOT_TOKEN', ''), enviados = new Set(), log2 = [];
+  const assina = t => tokU ? `${t}\n\n_${MARCA}_` : t;
+  log(`Cobranças privadas enviadas ${tokU ? 'pelo Slack do Miqueias (token de usuário)' : 'pelo bot'}.`);
   for (const [email, itens] of porPessoa) {
     const t = mensagemPessoa(itens, itens.every(b => antesS.has(b.id))) + await link('Sem classificação') + '\n_Se tiver dúvida ou precisar explicar algum caso, responda aqui nesta conversa._';
     if (SIMULAR || !tok) { log2.push(`[${SIMULAR ? 'simulado' : 'sem SLACK_BOT_TOKEN'}] DM ${email}: ${itens.length}`); if (SIMULAR) log(`--- DM ${email} ---\n` + t); continue; }
-    try { await dmPorEmail(tok, email, t); itens.forEach(b => enviados.add(b.id)); log2.push(`DM ${email}: ${itens.length}`); }
+    try { await dmPorEmail(tok, email, assina(t)); itens.forEach(b => enviados.add(b.id)); log2.push(`DM ${email}: ${itens.length}`); }
     catch (e) { log2.push(`falhou ${email}: ${e.slack || e.message}`); sistema.push(...itens); }  // não achou a pessoa: vai para o canal
   }
   if (sistema.length) { const t = mensagemCanal(sistema) + await link('Sem classificação'); const r = await envia(CANAL_SC, t); if (/Avisado/.test(r)) sistema.forEach(b => enviados.add(b.id)); log2.push(`canal: ${sistema.length} (${r})`); }
@@ -240,7 +244,7 @@ try {
   for (const [email, itens] of escPorPessoa) {
     const t = mensagemEscalaPessoa(itens) + await link('Sem classificação') + '\n_Se tiver dúvida ou precisar explicar algum caso, responda aqui nesta conversa._';
     if (SIMULAR || !tok) { log2.push(`[${SIMULAR ? 'simulado' : 'sem SLACK_BOT_TOKEN'}] 2º aviso DM ${email}: ${itens.length}`); if (SIMULAR) log(`--- 2º aviso DM ${email} ---\n` + t); continue; }
-    try { await dmPorEmail(tok, email, t); log2.push(`2º aviso DM ${email}: ${itens.length}`); }
+    try { await dmPorEmail(tok, email, assina(t)); log2.push(`2º aviso DM ${email}: ${itens.length}`); }
     catch (e) { log2.push(`2º aviso falhou ${email}: ${e.slack || e.message}`); escFalhou.push(...itens); }
   }
   const porCanalF = new Map();

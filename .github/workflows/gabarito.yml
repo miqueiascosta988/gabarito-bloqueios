@@ -35,6 +35,7 @@ jobs:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       IA_MODELO: ${{ vars.IA_MODELO }}
       SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+      SLACK_USER_TOKEN: ${{ secrets.SLACK_USER_TOKEN }}
       TRATATIVAS_SO_DM: ${{ inputs.etapa == 'tratativas (só DMs)' && 'sim' || '' }}
       SLACK_SIMULAR: ${{ (inputs.etapa == 'slack (simular)' || inputs.etapa == 'tratativas (simular)' || inputs.etapa == 'gov (simular)') && 'sim' || '' }}
       MAKE_WEBHOOK_SLACK: ${{ secrets.MAKE_WEBHOOK_SLACK }}

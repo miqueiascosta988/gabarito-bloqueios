@@ -64,3 +64,11 @@ test('ambígua sem opções: o robô pergunta o que a palavra significa', () => 
   const t = mensagemPessoa([{ un: 'MY155', ini: '2027-03-26', fim: '2027-04-20', nota: 'Contenção', kw: 'contencao', problema: 'nota ambígua', opcoes: [] }]);
   assert.match(t, /Não entendi o que significa \*"contencao"\*/); assert.match(t, /responder aqui/);
 });
+import { extraiRespostas, MARCA } from '../src/respostas.js';
+test('Slack do Miqueias: só respostas a mensagens com a marca da cobrança', () => {
+  const msgs = [
+    { ts: '1', user: 'EU', text: 'oi, almoço?' }, { ts: '2', user: 'P', text: 'bora' },
+    { ts: '3', user: 'EU', text: `Contenção?\n_${MARCA}_` }, { ts: '4', user: 'P', text: 'é manutenção' },
+    { ts: '5', user: 'EU', text: 'valeu, e o jogo?' }, { ts: '6', user: 'P', text: 'ganhamos' }];
+  assert.deepEqual(extraiRespostas(msgs, 'EU', new Set(), MARCA).map(r => r.texto), ['é manutenção']);
+});
