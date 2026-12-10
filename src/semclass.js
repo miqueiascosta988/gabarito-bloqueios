@@ -51,7 +51,9 @@ export function mensagemPessoa(itens, lembrete = false) {
   return [lembrete ? `:bell: Lembrete semanal: ${itens.length > 1 ? 'estes bloqueios continuam' : 'este bloqueio continua'} sem classificação na Guesty. Pode ajustar?` : `Oi! :wave: Sou o robô de bloqueios da 360. Encontrei ${itens.length > 1 ? `${itens.length} bloqueios criados por você na Guesty que precisam` : 'um bloqueio criado por você na Guesty que precisa'} de ajuste — pode me dizer o que houve e corrigir a nota/motivo?`,
 
     ...itens.map(b => {
-      if (b.opcoes) return `• *${b.un}* · ${br(b.ini)}–${br(b.fim)} · nota: "${b.nota || '—'}" → _${b.problema}_\n   :point_right: Reescreva a nota em um destes formatos (o robô ajusta o motivo sozinho depois): ${b.opcoes.length ? b.opcoes.map(o => '`' + o + '`').join(' ou ') : '`CATEGORIA – DETALHE`'}`;
+      // ambígua sem opções (ex.: "contenção"): o robô não sabe o que a palavra significa, então PERGUNTA a quem bloqueou
+      if (b.opcoes && !b.opcoes.length) return `• *${b.un}* · ${br(b.ini)}–${br(b.fim)} · nota: "${b.nota || '—'}"\n   :question: Não entendi o que significa *"${b.kw || b.nota}"* neste bloqueio. Pode me responder aqui o que é (manutenção, limpeza, hóspede/reserva, proprietário, comercial…)? Depois reescreva a nota no padrão \`CATEGORIA – DETALHE\` (ex.: \`MANUTENÇÃO – VAZAMENTO\`).`;
+      if (b.opcoes) return `• *${b.un}* · ${br(b.ini)}–${br(b.fim)} · nota: "${b.nota || '—'}" → _${b.problema}_\n   :point_right: Reescreva a nota em um destes formatos (o robô ajusta o motivo sozinho depois): ${b.opcoes.map(o => '`' + o + '`').join(' ou ')}`;
       const m = sugereMotivo(b.nota); return `• *${b.un}* · ${br(b.ini)}–${br(b.fim)} · nota: "${b.nota || '—'}" → _${b.problema}_\n   :point_right: ${m ? `Sugestão: motivo *${m}*` : 'Sugestão: preencher a nota dizendo o motivo do bloqueio'}`; }),
     'Motivos válidos: Saída (distrato), Integração (implantação), Problemas de manutenção, Fora de serviço, Limpeza, Bloqueio do proprietário, Não vender, Outro (hóspede/reserva). Obrigado!'].join('\n');
 }

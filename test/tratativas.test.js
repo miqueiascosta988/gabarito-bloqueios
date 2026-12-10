@@ -56,3 +56,11 @@ test('segundo aviso vai no privado com as mesmas sugestões', () => {
   const t = mensagemEscalaPessoa([{ un: 'HT1302', ini: '2026-12-08', fim: '2026-12-08', nota: 'VISITA - FÁBIO', problema: 'sem regra', opcoes: null }]);
   assert.match(t, /Segundo aviso/); assert.match(t, /HT1302/); assert.doesNotMatch(t, /<@/);
 });
+import { sugereMotivo, mensagemPessoa } from '../src/semclass.js';
+test('sem mobília continua Não vender', () => {
+  assert.equal(sugereMotivo('SEM MOBÍLIA – AGUARDANDO MOBILIAR – ATÉ 30/12'), 'Não vender');
+});
+test('ambígua sem opções: o robô pergunta o que a palavra significa', () => {
+  const t = mensagemPessoa([{ un: 'MY155', ini: '2027-03-26', fim: '2027-04-20', nota: 'Contenção', kw: 'contencao', problema: 'nota ambígua', opcoes: [] }]);
+  assert.match(t, /Não entendi o que significa \*"contencao"\*/); assert.match(t, /responder aqui/);
+});

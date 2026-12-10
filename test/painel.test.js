@@ -93,3 +93,10 @@ test('e-mail: ações antes das informações, sem SLA e sem reforma nas listas'
   assert.ok(!html.includes('HT1501')); assert.ok(html.includes('em reforma segue'));
   assert.ok(html.includes('Sem atualização registrada')); assert.ok(html.includes('Enel'));
 });
+
+import { filtraRemovidos } from '../src/email.js';
+test('bloqueio removido na Guesty sai do e-mail; listing não lido é mantido', () => {
+  const base = { rows: [{ bid: 'b1', lid: 'L1', un: 'NT31' }, { bid: 'b2', lid: 'L2', un: 'X' }, { bid: 'b3', lid: 'L3', un: 'Y' }], excl: {} };
+  const r = filtraRemovidos(base, new Set(['b2']), new Set(['L1', 'L2']));
+  assert.deepEqual(r.base.rows.map(x => x.un), ['X', 'Y']); assert.equal(r.removidos[0].un, 'NT31');
+});

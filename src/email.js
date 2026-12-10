@@ -33,9 +33,10 @@ export function montaLinhas(valores, hoje) {
       : ini === amanha ? 'Entra amanhã' : ini <= lim7 ? 'Próximos 7 dias' : 'Futuro';
     if (sit === 'Futuro') continue;
     const st = V(r, 'Status');
+    if (/removid/i.test(st)) { excl.removido = (excl.removido || 0) + 1; continue; }   // bloqueio já removido na Guesty: nunca entra no e-mail
     const pend = !nota ? 'Sem nota' : !mot ? 'Sem motivo' : /^Sem regra|^Preencher/.test(st) ? 'Nota fora do padrão'
       : /^Revisar – sobrepõe/.test(st) ? 'Sobrepõe reserva' : '';
-    rows.push({ bid: V(r, 'Block ID'), un, ini, fim, co, nota, mot, por, cat: V(r, 'Categoria'), predio: predio || 'Sem prédio', noites: dias(ini, fim) + 1, time: times[0], apoio: times.slice(1).join(' + '), sit,
+    rows.push({ bid: V(r, 'Block ID'), lid: V(r, 'Listing ID'), un, ini, fim, co, nota, mot, por, cat: V(r, 'Categoria'), predio: predio || 'Sem prédio', noites: dias(ini, fim) + 1, time: times[0], apoio: times.slice(1).join(' + '), sit,
       ativoHoje: ini <= hoje && hoje <= fim, ativoAmanha: ini <= amanha && amanha <= fim,
       diasAberto: ini <= hoje ? dias(ini, hoje) + 1 : 0, pend });
   }
@@ -421,4 +422,15 @@ export function montaPainel({ rows }, { hoje, ind = null, geradoEm = '' }) {
       .map(({ r, s }) => [resp(r), s ? s.st : '', s ? s.aberto : '', s ? (s.dias ?? 'sem SLA') : '', r.sit, r.un, r.predio, brd(r.ini), brd(r.fim), r.noites, motivo(r.mot)[0], r.pend || '', r.nota])];
   const hist = [brd(hoje), ind?.inventario ?? '', ind?.bloqueadasHoje ?? '', ind ? +(p(ind.bloqueadasHoje, ind.inventario) / 100).toFixed(4) : '', ind?.noitesBloq ?? '', ind ? +(p(ind.noitesBloq, ind.noitesDisp) / 100).toFixed(4) : '', ent.length, lib.length];
   return { resumo: R, painel: L, base, hist };
+}
+
+// Conferência ao vivo: tira do e-mail os bloqueios que não existem mais na Guesty (a VF pode ser de horas antes).
+// vivos = Set de Block IDs lidos agora; lidos = Set de listings lidos com sucesso (listing não lido → mantém, por cautela).
+export function filtraRemovidos(base, vivos, lidos) {
+  const removidos = [];
+  const rows = base.rows.filter(r => {
+    if (!r.bid || !r.lid || !lidos.has(r.lid) || vivos.has(r.bid)) return true;
+    removidos.push(r); return false;
+  });
+  return { base: { rows, excl: { ...base.excl, removidoGuesty: removidos.length } }, removidos };
 }

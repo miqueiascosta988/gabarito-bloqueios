@@ -4,6 +4,8 @@ import { CFG, hojeSP, agoraSP } from './config.js';
 import { criaSheets } from './sheets.js';
 import { montaLinhas, montaEmail, montaEmailSimples, leInventario, indicadores, montaPainel, CAB_HIST, leTratativas, novasTratativas, CAB_TRAT } from './email.js';
 import { gravaPainel, PAINEL_ID } from './painel-run.js';
+import { criaGuesty, lerBloqueios } from './guesty.js';
+import { filtraRemovidos } from './email.js';
 
 const env = (k, d = '') => (process.env[k] ?? '').trim() || d;
 const lista = s => s.split(/[;,\s]+/).map(x => x.trim()).filter(x => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
@@ -33,7 +35,23 @@ try {
   const sh = await criaSheets();
   const [vf] = await sh.ler(CFG.vfPlanilha, ['Bloqueios!A1:AW']);
   if ((vf || []).length < 2) throw new Error('Aba Bloqueios da VF vazia');
-  const hoje = hojeSP(), base = montaLinhas(vf, hoje), dm = `${hoje.slice(8, 10)}/${hoje.slice(5, 7)}/${hoje.slice(0, 4)}`;
+  const hoje = hojeSP(), dm = `${hoje.slice(8, 10)}/${hoje.slice(5, 7)}/${hoje.slice(0, 4)}`;
+  let base = montaLinhas(vf, hoje);
+  // Cautela: confere na Guesty, na hora do envio, se cada bloqueio ainda existe (ex.: NT31 removido na véspera e enviado em 09/12)
+  if (env('CONFERIR_GUESTY', 'sim') !== 'nao') {
+    const [tk] = await sh.ler(CFG.tokensPlanilha, [`${CFG.tokensAba}!A1:Z`]);
+    const linha = (tk || []).slice(1).find(r => String(r[CFG.colConta] || '').trim() === CFG.conta);
+    const token = String(linha?.[CFG.colToken] || '').trim();
+    if (!token) throw new Error('Token da 360Suites ausente: e-mail não enviado (não dá para conferir bloqueios removidos)');
+    const g = criaGuesty(token, CFG.intervaloMs);
+    const lids = [...new Set(base.rows.map(r => r.lid).filter(Boolean))].map(id => ({ id }));
+    const ate = base.rows.reduce((m, r) => (r.fim > m ? r.fim : m), hoje);
+    const { blocks, naoLidos } = await lerBloqueios(g, lids, hoje, ate, 20);
+    const nl = new Set(naoLidos.map(x => x.id));
+    const r = filtraRemovidos(base, new Set(blocks.map(b => b.id)), new Set(lids.map(x => x.id).filter(id => !nl.has(id))));
+    base = r.base;
+    console.log(`Conferência Guesty: ${lids.length} unidades, ${r.removidos.length} bloqueio(s) já removido(s) fora do e-mail${r.removidos.length ? ': ' + r.removidos.map(x => `${x.un} ${x.ini}–${x.fim}`).join(', ') : ''}${nl.size ? `; ${nl.size} unidade(s) não lida(s), mantidas` : ''}.`);
+  }
   // inventário ativo (Unidades Ativas Guesty, Status = Ativa) → % bloqueado e noites do mês
   let ind = null;
   try { const [iv] = await sh.ler(INV, ["'Unidades Ativas Guesty'!A3:P"]); const inv = leInventario(iv); if (inv.size) ind = indicadores(vf, inv, hoje); console.log('Inventário:', ind); }
