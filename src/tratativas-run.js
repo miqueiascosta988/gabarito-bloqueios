@@ -31,6 +31,8 @@ const PESSOAS = env('PESSOAS_CUSTOMER', '').split(',').filter(Boolean);  // pess
 const FASES = env('FASES_DISTRATO', '318332815:Distrato').split(',').map(x => { const [id, nome] = x.split(':'); return { id: id.trim(), nome: (nome || '').trim() }; });
 const DESDE = env('DISTRATO_DESDE', '');   // vazio = qualquer data de conclusão
 const SIMULAR = /^(sim|true|1)$/i.test(env('SLACK_SIMULAR', ''));
+// SO_DM: envia só as mensagens privadas (cobranças); nada é postado em canal e o estado dos canais não muda
+const SO_DM = /^(sim|true|1)$/i.test(env('TRATATIVAS_SO_DM', ''));
 const P = CFG.planilha, ABA = 'Tratativas';
 const sh = await criaSheets(), hoje = hojeSP(), agora = agoraSP(), log = console.log;
 
@@ -45,6 +47,7 @@ async function link(aba) {
 
 async function envia(canal, texto) {
   if (SIMULAR) { log(`--- SIMULAÇÃO (${canal}), mensagem não enviada ---\n` + texto); return 'Simulado'; }
+  if (SO_DM) { log(`--- SÓ DMs: canal ${canal} não recebeu mensagem ---`); return 'Simulado'; }
   let falhaBot = '';
   if (env('SLACK_BOT_TOKEN', '')) {
     try { await postaSlack(env('SLACK_BOT_TOKEN', ''), canal, texto); return '✅ Avisado'; }
@@ -132,7 +135,7 @@ try {
   let res = 'Sem novidade';
   if (novo && texto) res = await envia(CANAL, texto + await link('Distrato'));
   await sh.escrever(P, [{ range: `'${ABA}'!A1:B3`, values: [['Distrato – último resultado', `${agora} · ${res} · ${reservas.length} com reserva · ${inativar.length} para inativar`],
-    ['Estado (não editar)', SIMULAR ? ((est[0] || [])[0] || '[]') : JSON.stringify(atual)], ['Mensagem', texto || '(nada a avisar)']] }]);
+    ['Estado (não editar)', (SIMULAR || SO_DM) ? ((est[0] || [])[0] || '[]') : JSON.stringify(atual)], ['Mensagem', texto || '(nada a avisar)']] }]);
   log('Distrato: ' + res);
 
   // ---------- Manutenção: pede prazo dos NOVOS + lista os mais antigos/fora do SLA. Sem novo bloqueio, só manda na segunda-feira.
@@ -145,7 +148,7 @@ try {
   let resM = 'Sem novidade';
   if (novosM.length || segunda || !antesM.size) resM = await envia(CANAL_MNT, textoM + await link('Manutenção'));
   await sh.escrever(P, [{ range: `'${ABA}'!A5:B7`, values: [['Manutenção – último resultado', `${agora} · ${resM} · ${todos.length} ativos · ${novosM.length} novos · ${todos.filter(b => b.estourado).length} fora do SLA`],
-    ['Estado manutenção (não editar)', SIMULAR ? ((estM[0] || [])[0] || '[]') : JSON.stringify(todos.map(b => b.id))], ['Mensagem manutenção', textoM]] }]);
+    ['Estado manutenção (não editar)', (SIMULAR || SO_DM) ? ((estM[0] || [])[0] || '[]') : JSON.stringify(todos.map(b => b.id))], ['Mensagem manutenção', textoM]] }]);
   log('Manutenção: ' + resM);
 
   // ---------- Reservas: overbooking (reserva x reserva) e bloqueio manual em cima de reserva, próximos JANELA_RES dias
@@ -170,7 +173,7 @@ try {
   let resR = 'Sem novidade';
   if (textoR && chR.some(k => !antesR.has(k))) resR = await envia(CANAL_RES, textoR + await link('Reservas'));
   await sh.escrever(P, [{ range: `'${ABA}'!A9:B11`, values: [['Reservas – último resultado', `${agora} · ${resR} · ${todasR.length} reservas lidas (${JANELA_RES} dias) · ${dupl.length} overbooking · ${bloq.length} bloqueios sobre reserva`],
-    ['Estado reservas (não editar)', SIMULAR ? ((estR[0] || [])[0] || '[]') : JSON.stringify(chR)], ['Mensagem reservas', textoR || '(nada a avisar)']] }]);
+    ['Estado reservas (não editar)', (SIMULAR || SO_DM) ? ((estR[0] || [])[0] || '[]') : JSON.stringify(chR)], ['Mensagem reservas', textoR || '(nada a avisar)']] }]);
   log('Reservas: ' + resR);
 
   // ---------- Sem classificação: mensagem privada para quem criou (só bloqueios ainda não perguntados)
@@ -203,9 +206,9 @@ try {
       const jaAR = new Set(JSON.parse((estAR[0] || [])[0] || '[]')), novosAR = ambR.filter(b => !jaAR.has(b.id));
       let rAR = 'Sem novidade';
       if (novosAR.length) rAR = await envia(CANAL_RES, mensagemAmbReservas(novosAR, CUSTOMER) + await link('Reservas'));
-      const okAR = SIMULAR || /Avisado/.test(rAR) || !novosAR.length;
+      const okAR = (SIMULAR && !SO_DM) || /Avisado/.test(rAR) || !novosAR.length;
       await sh.escrever(P, [{ range: `'${ABA}'!A24:B25`, values: [['Ambíguas de reserva – último resultado', `${agora} · ${rAR} · ${ambR.length} ambíguas de reserva · ${novosAR.length} novas`],
-        ['Estado ambíguas de reserva (não editar)', SIMULAR || !okAR ? ((estAR[0] || [])[0] || '[]') : JSON.stringify(ambR.map(b => b.id))]] }]);
+        ['Estado ambíguas de reserva (não editar)', SIMULAR || SO_DM || !okAR ? ((estAR[0] || [])[0] || '[]') : JSON.stringify(ambR.map(b => b.id))]] }]);
       log(`Ambíguas de reserva: ${ambR.length} (${novosAR.length} novas) · ${rAR}`);
     } catch (e) { log(`⚠️ Ambíguas de reserva não avisadas: ${e.message}`); }
     pend.push(...amb); log(`Notas ambíguas: ${amb.length} (${resolvidas} early check-out resolvidos pela reserva)`);
@@ -266,7 +269,7 @@ try {
     }
   }
   await sh.escrever(P, [{ range: `'${ABA}'!A21:B22`, values: [['Avisos detalhados – último resultado', `${agora} · ${logD.join(' · ') || 'nenhuma aba'}`],
-    ['Estado avisos detalhados (não editar)', SIMULAR ? ((estD[0] || [])[0] || '{}') : JSON.stringify(novoD)]] }]);
+    ['Estado avisos detalhados (não editar)', (SIMULAR || SO_DM) ? ((estD[0] || [])[0] || '{}') : JSON.stringify(novoD)]] }]);
   log('Detalhados: ' + (logD.join(' · ') || 'nenhuma aba'));
 } catch (e) {
   await sh.escrever(P, [{ range: `'${ABA}'!A1:B1`, values: [['Distrato – último resultado', `❌ Falhou em ${agora}: ${e.message}`]] }]).catch(() => {});
