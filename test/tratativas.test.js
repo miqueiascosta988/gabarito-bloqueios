@@ -45,3 +45,9 @@ test('em andamento: fase atual e fora quem já está para inativar ou em Conclu�
   const t = mensagem({ reservas: [], inativar: [], customer: 'SC', otas: 'SO', pessoas: [], andamento: [{ un: 'AS201', fase: 'Vistoria de saída' }, { un: 'X9', fase: '' }] });
   assert.match(t, /NÃO inativar\*.*Concluído/); assert.match(t, /AS201\* — fase atual: Vistoria de saída/); assert.match(t, /X9\* — card não encontrado/);
 });
+import { mensagemAmbReservas } from '../src/tratativas.js';
+test('ambígua de reserva marca o team-customer e lista a unidade', () => {
+  const t = mensagemAmbReservas([{ un: 'MC331', ini: '2026-12-10', fim: '2026-12-11', nota: 'uh ocupada', por: 'ana.silva@360suites.com.br', opcoes: ['UNIDADE OCUPADA – INVESTIGAR'] }], 'S09KAJK51NZ');
+  assert.match(t, /<!subteam\^S09KAJK51NZ>/); assert.match(t, /\*MC331\* \(10\/12–11\/12\): "uh ocupada" · criado por ana\.silva/);
+  assert.equal(mensagemAmbReservas([], 'X'), '');
+});

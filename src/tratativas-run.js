@@ -14,7 +14,7 @@ import { leOficial, notaAmbigua } from './regras-oficial.js';
 import { extraiCodigo, ehEarlyCheckout, lateOuEarly, notaLateEarly } from './codigo-reserva.js';
 import { analisa, mensagem as msgMnt } from './manutencao.js';
 import { bloqueioSobreReserva, reservasSobrepostas, mensagem as msgRes, chavesReservas } from './reservas.js';
-import { offboardedAtivos, paraInativar, mensagem, chaves, sobrepoe, curta, emAndamento, chaveUnidade } from './tratativas.js';
+import { offboardedAtivos, paraInativar, mensagem, chaves, sobrepoe, curta, emAndamento, chaveUnidade, mensagemAmbReservas } from './tratativas.js';
 
 const env = (k, d) => (process.env[k] || '').trim() || d;
 const CANAL = env('CANAL_DISTRATO', 'C0CGF34M2AE');           // #bloqueios-distrato
@@ -94,7 +94,7 @@ try {
   const pfToken = env('PIPEFY_TOKEN', String((pf.find(r => r[0] === 'Claude') || [])[1] || '').trim());
   if (!pfToken) throw new Error('Token do Pipefy não encontrado (secret PIPEFY_TOKEN ou aba Pipefy, linha "Claude")');
 
-  const [base, est, estM, estR, estS, ultLemb, estD] = await sh.ler(P, ['Bloqueios!A1:V', `'${ABA}'!B2`, `'${ABA}'!B6`, `'${ABA}'!B10`, `'${ABA}'!B14`, `'${ABA}'!B16`, `'${ABA}'!B22`]);
+  const [base, est, estM, estR, estS, ultLemb, estD, estAR] = await sh.ler(P, ['Bloqueios!A1:V', `'${ABA}'!B2`, `'${ABA}'!B6`, `'${ABA}'!B10`, `'${ABA}'!B14`, `'${ABA}'!B16`, `'${ABA}'!B22`, `'${ABA}'!B25`]);
   const I = Object.fromEntries(base[0].map((h, i) => [h, i]));
   const off = offboardedAtivos(base.slice(1), I, hoje);
   log(`${off.size} unidades ativas com bloqueio Saída (Offboarded)`);
@@ -197,6 +197,17 @@ try {
         resolvidas++;
       } catch (e) { log(`⚠️ reserva ${cod} não consultada: ${e.message}`); }
     }
+    // ambíguas de reserva (palavra-chave "ocupada"): também no #bloqueios-reservas, com @team-customer, uma vez por bloqueio
+    try {
+      const reAR = new RegExp(env('AMBIGUAS_RESERVAS', 'ocupada'), 'i'), ambR = amb.filter(b => reAR.test(b.kw || ''));
+      const jaAR = new Set(JSON.parse((estAR[0] || [])[0] || '[]')), novosAR = ambR.filter(b => !jaAR.has(b.id));
+      let rAR = 'Sem novidade';
+      if (novosAR.length) rAR = await envia(CANAL_RES, mensagemAmbReservas(novosAR, CUSTOMER) + await link('Reservas'));
+      const okAR = SIMULAR || /Avisado/.test(rAR) || !novosAR.length;
+      await sh.escrever(P, [{ range: `'${ABA}'!A24:B25`, values: [['Ambíguas de reserva – último resultado', `${agora} · ${rAR} · ${ambR.length} ambíguas de reserva · ${novosAR.length} novas`],
+        ['Estado ambíguas de reserva (não editar)', SIMULAR || !okAR ? ((estAR[0] || [])[0] || '[]') : JSON.stringify(ambR.map(b => b.id))]] }]);
+      log(`Ambíguas de reserva: ${ambR.length} (${novosAR.length} novas) · ${rAR}`);
+    } catch (e) { log(`⚠️ Ambíguas de reserva não avisadas: ${e.message}`); }
     pend.push(...amb); log(`Notas ambíguas: ${amb.length} (${resolvidas} early check-out resolvidos pela reserva)`);
   } catch (e) { log(`⚠️ Notas ambíguas não verificadas: ${e.message}`); }
   const avisos = lerAvisos((estS[0] || [])[0], hoje), antesS = new Set(Object.keys(avisos));

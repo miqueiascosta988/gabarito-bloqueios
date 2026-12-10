@@ -50,6 +50,14 @@ export function mensagem({ reservas, inativar, customer, otas, pessoas, andament
   return partes.join('\n');
 }
 
+// Ambíguas de reserva (ex.: "UH ocupada" sem explicação): aviso no #bloqueios-reservas marcando o @team-customer, além da DM a quem criou.
+const brc = d => d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : '';
+export function mensagemAmbReservas(itens, grupo) {
+  if (!itens.length) return '';
+  return [`:mag: <!subteam^${grupo}> — *unidade ocupada sem explicação na nota*: investiguem (prorrogação, troca, hóspede sem reserva…) e combinem com quem bloqueou a nota no padrão. Quem criou já foi avisado no privado.`,
+    ...itens.map(b => `• *${b.un}* (${brc(b.ini)}–${brc(b.fim)}): "${b.nota || 'sem nota'}" · criado por ${String(b.por || '').split('@')[0] || '?'}` + (b.opcoes?.length ? ` · notas possíveis: ${b.opcoes.join(' | ')}` : ''))].join('\n');
+}
+
 // Chaves do que já foi avisado: só avisa de novo quando aparece algo novo.
 export const chaves = (reservas, inativar, andamento = []) => [...reservas.flatMap(u => u.res.map(r => 'R:' + r.cod)), ...inativar.map(u => 'I:' + u.lid),
   ...andamento.map(u => 'A:' + u.lid + ':' + (u.fase || '-'))];

@@ -74,7 +74,7 @@ export function pendenciasAmbiguas(base, detecta, hoje, excluir = []) {
     const a = detecta(String(r[NOTA] || '')); if (!a) continue;
     const por = String(r[POR] || '').trim().toLowerCase();
     out.push({ id: r[ID], lid: LID >= 0 ? r[LID] : '', un: r[UN], ini: String(r[INI] || ''), fim: String(r[FIM] || ''), nota: String(r[NOTA] || '').replace(/\s+/g, ' ').slice(0, 60), notaInteira: String(r[NOTA] || ''), mot: '',
-      problema: `nota ambígua ("${a.kw}") — não dá para saber o motivo`, opcoes: (a.opcoes || []).map(o => preencheCodigo(o, r[NOTA])), por, humano: /@360suites\.com\.br$/.test(por) && !ex.has(por) });
+      kw: a.kw, problema: `nota ambígua ("${a.kw}") — não dá para saber o motivo`, opcoes: (a.opcoes || []).map(o => preencheCodigo(o, r[NOTA])), por, humano: /@360suites\.com\.br$/.test(por) && !ex.has(por) });
   }
   return out;
 }
