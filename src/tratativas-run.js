@@ -8,6 +8,7 @@ import { criaSheets } from './sheets.js';
 import { criaGuesty } from './guesty.js';
 import { postaSlack, dmPorEmail, idPorEmail } from './slack.js';
 import { MARCA } from './respostas.js';
+import { emailCompleto, linhasFila, CAB_FILA } from './fila-dms.js';
 import { lerAbaTime, chavesTime, mudou, mensagemTime } from './detalhado.js';
 import { segmento, ABAS } from './distribui.js';
 import { pendencias, pendenciasAmbiguas, mensagemPessoa, mensagemCanal, paraEscalar, mensagemEscala, mensagemEscalaPessoa, lerAvisos } from './semclass.js';
@@ -228,7 +229,8 @@ try {
   const tokU = env('SLACK_USER_TOKEN', ''), tok = tokU || env('SLACK_BOT_TOKEN', ''), enviados = new Set(), log2 = [];
   const assina = t => tokU ? `${t}\n\n_${MARCA}_` : t;
   const dm = async (email, texto, tipo, itens) => {
-    if (PELO === 'claude') { fila.push([agora, email, tipo, itens.map(b => b.un).join(', '), itens.map(b => b.id).join(', '), texto, 'Pendente', '', '']); return; }
+    email = emailCompleto(email);
+    if (PELO === 'claude') { fila.push({ email, tipo, uns: itens.map(b => b.un), ids: itens.map(b => b.id), texto }); return; }
     await dmPorEmail(tok, email, assina(texto));
   };
   log(`Cobranças privadas: ${PELO === 'claude' ? 'vão para a aba "Fila DMs" (envio pela tarefa agendada do Claude, Slack do Miqueias)' : tokU ? 'pelo Slack do Miqueias (token de usuário)' : 'pelo bot'}.`);
@@ -257,15 +259,19 @@ try {
   const porCanalF = new Map();
   for (const b of escFalhou) { const c = canalDe(b); if (!porCanalF.has(c)) porCanalF.set(c, []); porCanalF.get(c).push(b); }
   for (const [c, itens] of porCanalF) { const r = await envia(c, mensagemEscala(itens, ids) + await link('Sem classificação')); log2.push(`escalado no canal (DM falhou) ${c}: ${itens.length} (${r})`); }
-  if (fila.length && !SIMULAR) {
-    const CABF = ['Gerado em', 'Pessoa (e-mail)', 'Tipo', 'Unidades', 'Block IDs', 'Mensagem', 'Status', 'Enviado em', 'Link da mensagem'];
+  if (PELO === 'claude' && !SIMULAR) {
+    // a aba existe sempre (mesmo sem cobrança no dia); uma linha por pessoa: 1º e 2º aviso da mesma pessoa vão juntos
     const meta = await sh.api.spreadsheets.get({ spreadsheetId: REVP, fields: 'sheets.properties.title' });
     if (!meta.data.sheets.some(x => x.properties.title === 'Fila DMs'))
       await sh.api.spreadsheets.batchUpdate({ spreadsheetId: REVP, requestBody: { requests: [{ addSheet: { properties: { title: 'Fila DMs', gridProperties: { frozenRowCount: 1 } } } }] } });
+    const linhas = linhasFila(fila, agora);
     const [fv] = await sh.ler(REVP, ["'Fila DMs'!A1:A"]);
     const ini = Math.max((fv || []).length, 1) + 1;
-    await sh.escrever(REVP, [{ range: "'Fila DMs'!A1:I1", values: [CABF] }, { range: `'Fila DMs'!A${ini}:I${ini + fila.length - 1}`, values: fila }]);
-    log2.push(`${fila.length} mensagem(ns) na Fila DMs`);
+    await sh.escrever(REVP, [{ range: "'Fila DMs'!A1:I1", values: [CAB_FILA] },
+      ...(linhas.length ? [{ range: `'Fila DMs'!A${ini}:I${ini + linhas.length - 1}`, values: linhas }] : [])]);
+    const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Sao_Paulo', hour: '2-digit', hourCycle: 'h23' }).format(new Date()));
+    if (linhas.length && h >= 13) log('ATENÇÃO: fila gravada depois das 13:00; o envio fica para a tarefa das 13:00 do próximo dia útil.');
+    log2.push(`${linhas.length} pessoa(s) na Fila DMs`);
   }
   const novoAvisos = Object.fromEntries(pend.filter(b => avisos[b.id] || enviados.has(b.id)).map(b => [b.id, avisos[b.id] || hoje]));
   await sh.escrever(P, [{ range: `'${ABA}'!A13:B15`, values: [['Sem classificação – último resultado', `${agora} · ${pend.length} pendentes · ${novosS.length} novos · ${esc.length} escalados · ${log2.join(' · ') || 'nada a enviar'}`],
