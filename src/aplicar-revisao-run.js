@@ -54,6 +54,7 @@ try {
   await sh.escrever(REV, escrita);
   const [lg] = await sh.ler(REV, ['Log!A1:A']);
   const ini = (lg || []).length + 1;
+  await sh.garanteLinhas(REV, 'Log', ini + log.length);
   await sh.escrever(REV, [{ range: `Log!A${ini}:G${ini + log.length - 1}`, values: log }]);
   console.log(`Aplicado: ${ok} ok, ${falha} com erro/conferir.`);
   if (falha) process.exitCode = 1;

@@ -56,6 +56,8 @@ try {
   const tabela = [HEAD, ...rows].map(r => { const x = r.slice(0, W); while (x.length < W) x.push(''); return x; });
   while (tabela.length < atual.length) tabela.push(Array(W).fill(''));
   const lr = logRows.length ? logRows : [[agora, modo, '', '', '', '', '', '', '', '', 'Nenhuma alteração enviada']];
+  await sh.garanteLinhas(P, 'Log', logCol.length + lr.length + 1);
+  await sh.garanteLinhas(P, 'Bloqueios', tabela.length + 1);
   await sh.escrever(P, [
     { range: 'Bloqueios!A1', values: tabela },
     { range: `Log!A${logCol.length + 1}`, values: lr },
