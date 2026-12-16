@@ -53,13 +53,14 @@ export function leInventario(valores) {   // a partir da 3ª linha: A Listing ID
   inv.opPropria = ativas.length - inv.size;
   return inv;
 }
-export function indicadores(valores, inv, hoje) {
+export function indicadores(valores, inv, hoje, { soOperacional = false } = {}) {
   const h = (valores[0] || []).map(x => String(x).trim()), V = (r, k) => String(r[h.indexOf(k)] ?? '').trim();
   const ini = hoje.slice(0, 8) + '01', ult = addDia(hoje.slice(0, 8) + '01', 40).slice(0, 8) + '01', fimMes = addDia(ult, -1);
   const diasMes = dias(ini, fimMes) + 1, hojeU = new Set();
   let noites = 0;
   for (const r of valores.slice(1)) {
     if (!V(r, 'Block ID') || /removid/i.test(V(r, 'Status')) || !inv.has(V(r, 'Listing ID').toLowerCase()) || EXCECOES.includes(V(r, 'Motivo atual (EN)'))) continue;
+    if (soOperacional && FORA_OPERACIONAL.test(V(r, 'Categoria').toUpperCase())) continue;
     const a = V(r, 'Início'), b = V(r, 'Última noite'); if (!a || !b) continue;
     if (a <= hoje && hoje <= b) hojeU.add(V(r, 'Listing ID').toLowerCase());
     const s = a > ini ? a : ini, f = b < fimMes ? b : fimMes; if (s <= f) noites += dias(s, f) + 1;
@@ -169,6 +170,9 @@ export function manutDe(r) {
   const [grupo, tipo, medido, dias] = f ? f.slice(1) : MNT_GERAL;
   return { grupo, tipo, medido, dias };
 }
+// Fora do operacional diário: reforma, sem mobília e locação longa (long stay). Só no painel; fora das listas e dos indicadores do e-mail.
+export const FORA_OPERACIONAL = /REFORMA|SEM MOB|LOCA[CÇ][AÃ]O LONGA/;
+export const foraOperacional = r => FORA_OPERACIONAL.test(String(r.cat || '').toUpperCase());
 export const ehReforma = r => /REFORMA/.test(String(r.cat || '').toUpperCase());
 const ehManut = r => /MANUTEN|VISTORIA/.test(String(r.cat || '').toUpperCase()) || (!r.cat && r.mot === 'Maintenance');
 
@@ -310,6 +314,7 @@ export function novasTratativas(rows, hoje, trat) {
 
 // ---------- Versão simples (para bater o olho) ----------
 export function montaEmailSimples({ rows }, { hoje, logoUrl, painelUrl, teste = true, revisado = true, geradoEm = '', ind = null, trat = null, removidos = null }) {
+  rows = rows.filter(r => !foraOperacional(r)); if (removidos) removidos = removidos.filter(r => !foraOperacional(r));
   const am = rows.filter(r => r.ativoAmanha), ent = rows.filter(r => r.sit === 'Entra hoje'), at = rows.filter(r => r.ativoHoje), lib = rows.filter(r => r.sit === 'Libera hoje'), fut = rows.filter(r => ['Entra amanhã', 'Próximos 7 dias'].includes(r.sit));
   // listas do e-mail sem reforma (sem ação diária); reforma continua nos números do topo e no painel
   const semRef = l => l.filter(r => !ehReforma(r)), nRef = at.filter(ehReforma).length;
@@ -384,9 +389,9 @@ ${secIni}
 ${secSub}
 ${bloco('Edifícios', semRef(at), 'Bloqueios ativos hoje por prédio, do maior para o menor.', tabPredio(semRef(at)))}
 ${bloco('Previsão de ativos futuros', semRef(fut), 'Entram amanhã e nos próximos 7 dias.')}
-${nRef ? `<tr><td style="padding:14px 28px 0;font-size:11.5px;color:${C}">${nRef} ${nRef === 1 ? 'unidade em reforma segue' : 'unidades em reforma seguem'} nos números do topo e no painel, fora das listas (sem ação diária).</td></tr>` : ''}
+
 ${painelUrl ? `<tr><td style="padding:22px 28px 0"><a href="${e(painelUrl)}" style="color:${M};font-size:13px;font-weight:600;text-decoration:none">Ver as unidades, o histórico e a tabela de SLA no painel →</a></td></tr>` : ''}
-<tr><td style="padding:24px 28px 8px;font-size:11px;color:${C};line-height:1.5;border-top:1px solid ${LINHA}">Inventário 360 Suítes: unidades com status Ativa na Guesty${ind?.opPropria ? `, sem as ${ind.opPropria} unidades de Operação Própria (Vabimob)` : ', sem Operação Própria (Vabimob)'}. Tabelas operacionais sem Housi e Operação Própria. Integração e Saída não contam como bloqueio.${geradoEm ? ' Gerado em ' + e(geradoEm) + '.' : ''}<br>360 Suítes · Relacionamento com Proprietário</td></tr>
+<tr><td style="padding:24px 28px 8px;font-size:11px;color:${C};line-height:1.5;border-top:1px solid ${LINHA}">Inventário 360 Suítes: unidades com status Ativa na Guesty${ind?.opPropria ? `, sem as ${ind.opPropria} unidades de Operação Própria (Vabimob)` : ', sem Operação Própria (Vabimob)'}. Tabelas operacionais sem Housi e Operação Própria. Integração e Saída não contam como bloqueio. Reforma, sem mobília e locação longa ficam só no painel.${geradoEm ? ' Gerado em ' + e(geradoEm) + '.' : ''}<br>360 Suítes · Relacionamento com Proprietário</td></tr>
 </table></td></tr></table></body></html>`;
   return { assunto: `${teste ? '[TESTE] ' : ''}${titulo}${revisado ? '' : ' (não revisado)'}`, html, n: { ativos: at.length, liberados: lib.length, futuros: fut.length } };
 }

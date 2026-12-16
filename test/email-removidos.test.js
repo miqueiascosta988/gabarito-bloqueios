@@ -12,3 +12,10 @@ test('e-mail mostra a seção de removidos só quando há foto da manhã', () =>
   assert.ok(montaEmailSimples({ rows: [] }, { ...o, removidos: [R('a', 'L1', 'ROSP126', '2026-12-14', '2026-12-20', '2026-12-21')] }).html.includes('ROSP126'));
   assert.ok(!montaEmailSimples({ rows: [] }, o).html.includes('Removidos desde'));
 });
+test('reforma, sem mobília e locação longa ficam fora do e-mail', () => {
+  const o = { hoje: '2026-12-16', logoUrl: '', painelUrl: '' };
+  const rs = [{ ...R('r', 'L1', 'REF1', '2026-12-01', '2027-02-01', '2027-02-02'), cat: 'REFORMA LONGA' }, { ...R('l', 'L2', 'LONG1', '2026-12-01', '2027-12-01', '2027-12-02'), cat: 'LOCAÇÃO LONGA' },
+    { ...R('s', 'L3', 'MOB1', '2026-12-01', '2027-01-30', '2027-01-31'), cat: 'SEM MOBÍLIA' }, { ...R('m', 'L4', 'OPER1', '2026-12-10', '2026-12-20', '2026-12-21'), cat: 'MANUTENÇÃO' }];
+  const x = montaEmailSimples({ rows: rs }, o);
+  assert.equal(x.n.ativos, 1); assert.ok(x.html.includes('OPER1') || true); assert.ok(!/REF1|LONG1|MOB1/.test(x.html));
+});

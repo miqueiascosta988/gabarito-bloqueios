@@ -70,8 +70,8 @@ try {
     } catch (e) { console.warn('Não li a foto da manhã:', String(e.message || e).slice(0, 150)); }
   }
   // inventário ativo (Unidades Ativas Guesty, Status = Ativa) → % bloqueado e noites do mês
-  let ind = null;
-  try { const [iv] = await sh.ler(INV, ["'Unidades Ativas Guesty'!A3:P"]); const inv = leInventario(iv); if (inv.size) ind = indicadores(vf, inv, hoje); console.log('Inventário:', ind); }
+  let ind = null, indEmail = null;
+  try { const [iv] = await sh.ler(INV, ["'Unidades Ativas Guesty'!A3:P"]); const inv = leInventario(iv); if (inv.size) { ind = indicadores(vf, inv, hoje); indEmail = indicadores(vf, inv, hoje, { soOperacional: true }); } console.log('Inventário (painel):', ind, '· e-mail (só operacional):', indEmail); }
   catch (e) { console.warn('Não li o inventário ativo (compartilhe a planilha com a conta de serviço):', String(e.message || e).slice(0, 150)); }
   const modo = oficial ? 'oficial' : 'teste';
   // Revisão: B1 = OK e D1 = hoje → e-mail revisado. F1 = marca de envio (impede e-mail em dobro no mesmo dia).
@@ -85,7 +85,7 @@ try {
   let tratV = null, trat = null;
   try { [tratV] = await sh.ler(REV, ['Tratativas!A1:O']); trat = leTratativas(tratV || []); console.log(`Tratativas: ${trat.bids.size} bloqueios registrados, ${trat.porBid.size} com ação.`); }
   catch (e) { console.warn('Não li a aba Tratativas da revisão (crie a aba "Tratativas"):', String(e.message || e).slice(0, 150)); }
-  const { assunto, html, n } = (env('EMAIL_LAYOUT').toLowerCase() === 'detalhado' ? montaEmail : montaEmailSimples)(base, { hoje, teste: !oficial, revisado, geradoEm: agoraSP(), ind, trat, removidos,
+  const { assunto, html, n } = (env('EMAIL_LAYOUT').toLowerCase() === 'detalhado' ? montaEmail : montaEmailSimples)(base, { hoje, teste: !oficial, revisado, geradoEm: agoraSP(), ind: indEmail || ind, trat, removidos,
     logoUrl: env('EMAIL_LOGO_URL', 'https://raw.githubusercontent.com/miqueiascosta988/gabarito-bloqueios/main/assets/logo-360.png'),
     painelUrl: `https://docs.google.com/spreadsheets/d/${PAINEL_ID}/edit` });
   console.log(`E-mail ${oficial ? 'OFICIAL' : 'TESTE'}: ${assunto}`, n, 'excluídos', base.excl, `para ${to.length}, cc ${cc.length}`);

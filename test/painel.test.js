@@ -90,7 +90,7 @@ test('e-mail: ações antes das informações, sem SLA e sem reforma nas listas'
   assert.ok(html.indexOf('Atrasados no SLA') < html.indexOf('Finalizam hoje'));
   assert.ok(html.includes('Iniciam hoje')); assert.ok(html.includes('NOVO1'));
   assert.ok(!html.includes('Prazo por tipo de bloqueio'));
-  assert.ok(!html.includes('HT1501')); assert.ok(html.includes('em reforma segue'));
+  assert.ok(!html.includes('HT1501')); assert.ok(!html.includes('em reforma segue'));
   assert.ok(html.includes('Sem atualização registrada')); assert.ok(html.includes('Enel'));
 });
 
