@@ -2,13 +2,15 @@ name: Gabarito de bloqueios (diário)
 
 on:
   schedule:
-    - cron: '30 19 * * 1-5'   # 16:30 em São Paulo (seg–sex): fase B = aplicar revisão aprovada + e-mail
+    - cron: '0 12 * * 1-5'    # 09:00 SP (seg–sex): leitura = gabarito + VF
+    - cron: '0 19 * * 1-5'    # 16:00 SP: aplica as correções aprovadas na revisão (B1 = OK e D1 = hoje)
+    - cron: '30 19 * * 1-5'   # 16:30 SP: relê a Guesty (sem alterar nada) e envia o e-mail com números atualizados
   workflow_dispatch:
     inputs:
       etapa:
         description: 'O que rodar'
         type: choice
-        options: ['gabarito', 'vf', 'gabarito + vf', 'gov', 'gov (simular)', 'slack', 'slack (simular)', 'tratativas', 'tratativas (simular)', 'tratativas (só DMs)', 'email', 'email (simular)', 'respostas', 'aplicar revisão', 'aplicar revisão (simular)', 'fase b']
+        options: ['gabarito', 'vf', 'gabarito + vf', 'gov', 'gov (simular)', 'slack', 'slack (simular)', 'tratativas', 'tratativas (simular)', 'tratativas (só DMs)', 'email', 'email (simular)', 'email atualizado', 'email atualizado (simular)', 'respostas', 'aplicar revisão', 'aplicar revisão (simular)', 'fase b']
         default: 'gabarito'
       modo:
         description: 'Forçar modo (vazio = usa Painel!B3)'
@@ -47,12 +49,12 @@ jobs:
       EMAIL_PARA: ${{ vars.EMAIL_PARA }}
       EMAIL_CC: ${{ vars.EMAIL_CC }}
       EMAIL_TESTE: ${{ vars.EMAIL_TESTE }}
-      EMAIL_SIMULAR: ${{ inputs.etapa == 'email (simular)' && 'sim' || '' }}
+      EMAIL_SIMULAR: ${{ (inputs.etapa == 'email (simular)' || inputs.etapa == 'email atualizado (simular)') && 'sim' || '' }}
       APLICAR_SIMULAR: ${{ inputs.etapa == 'aplicar revisão (simular)' && 'sim' || '' }}
       APLICAR_EXIGE_OK: ${{ (github.event_name == 'schedule' || inputs.etapa == 'fase b') && 'sim' || '' }}
       DIAG_UNIDADES: ${{ vars.DIAG_UNIDADES }}
       MODO_FORCADO: ${{ inputs.modo }}
-      ETAPA: ${{ github.event_name == 'schedule' && (github.event.schedule == '30 19 * * 1-5' && 'fase b' || (github.event.schedule == '0 14 * * *' && 'slack' || (github.event.schedule == '0 13 * * *' && 'vf' || 'gabarito'))) || inputs.etapa }}
+      ETAPA: ${{ github.event_name == 'schedule' && (github.event.schedule == '30 19 * * 1-5' && 'email atualizado' || (github.event.schedule == '0 19 * * 1-5' && 'aplicar revisão' || 'gabarito + vf')) || inputs.etapa }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -76,6 +78,18 @@ jobs:
       - name: Tratativas (Distrato)
         if: startsWith(env.ETAPA, 'tratativas')
         run: node src/tratativas-run.js
+      - name: 16:30 – foto da leitura da manhã (para listar os removidos)
+        if: startsWith(env.ETAPA, 'email atualizado')
+        run: node src/snap-vf.js
+      - name: 16:30 – releitura da Guesty, só leitura (planilha mãe)
+        if: startsWith(env.ETAPA, 'email atualizado')
+        env:
+          MODO_FORCADO: SIMULAÇÃO
+          ULTIMO_DIA_MODO: SIMULAÇÃO
+        run: node src/index.js
+      - name: 16:30 – releitura da VF
+        if: startsWith(env.ETAPA, 'email atualizado')
+        run: node src/vf-run.js
       - name: E-mail diário (operacional)
         if: startsWith(env.ETAPA, 'email')
         run: node src/email-run.js

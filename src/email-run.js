@@ -5,7 +5,8 @@ import { criaSheets } from './sheets.js';
 import { montaLinhas, montaEmail, montaEmailSimples, leInventario, indicadores, montaPainel, CAB_HIST, leTratativas, novasTratativas, CAB_TRAT } from './email.js';
 import { gravaPainel, PAINEL_ID } from './painel-run.js';
 import { criaGuesty, lerBloqueios } from './guesty.js';
-import { filtraRemovidos } from './email.js';
+import { filtraRemovidos, removidosDesde } from './email.js';
+import { existsSync, readFileSync } from 'node:fs';
 
 const env = (k, d = '') => (process.env[k] ?? '').trim() || d;
 const lista = s => s.split(/[;,\s]+/).map(x => x.trim()).filter(x => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
@@ -36,7 +37,7 @@ try {
   const [vf] = await sh.ler(CFG.vfPlanilha, ['Bloqueios!A1:AW']);
   if ((vf || []).length < 2) throw new Error('Aba Bloqueios da VF vazia');
   const hoje = hojeSP(), dm = `${hoje.slice(8, 10)}/${hoje.slice(5, 7)}/${hoje.slice(0, 4)}`;
-  let base = montaLinhas(vf, hoje);
+  let base = montaLinhas(vf, hoje), remAoVivo = [];
   // Cautela: confere na Guesty, na hora do envio, se cada bloqueio ainda existe (ex.: NT31 removido na véspera e enviado em 09/12)
   if (env('CONFERIR_GUESTY', 'sim') !== 'nao') {
     const [tk] = await sh.ler(CFG.tokensPlanilha, [`${CFG.tokensAba}!A1:Z`]);
@@ -53,8 +54,20 @@ try {
     const nl = new Set(naoLidos.map(x => x.id));
     const r = filtraRemovidos(base, blocks, new Set(lids.map(x => x.id).filter(id => !nl.has(id))));
     base = r.base;
+    remAoVivo = r.removidos;
     console.log(`Conferência Guesty: ${lids.length} unidades, ${r.removidos.length} bloqueio(s) já removido(s) fora do e-mail${r.removidos.length ? ': ' + r.removidos.map(x => `${x.un} ${x.ini}–${x.fim}`).join(', ') : ''}${nl.size ? `; ${nl.size} unidade(s) não lida(s), mantidas` : ''}.`);
     if (r.idMudou.length) console.log(`  Mantidos (ID mudou na Guesty, mas a unidade segue bloqueada no período): ${r.idMudou.map(x => `${x.un} ${x.ini}–${x.fim}`).join(', ')}`);
+  }
+  // Removidos desde a leitura da manhã (foto da VF tirada antes da releitura das 16:30) + os que a conferência ao vivo tirou agora
+  let removidos = remAoVivo.length ? [...remAoVivo] : null;
+  const fotoArq = env('VF_MANHA', '/tmp/vf-manha.json');
+  if (existsSync(fotoArq)) {
+    try {
+      const manha = montaLinhas(JSON.parse(readFileSync(fotoArq, 'utf8')), hoje).rows;
+      removidos = removidosDesde(manha, base.rows, hoje);
+      for (const r of remAoVivo) if (!removidos.some(x => x.bid === r.bid)) removidos.push(r);
+      console.log(`Removidos desde a leitura da manhã: ${removidos.length}${removidos.length ? ' → ' + removidos.map(x => `${x.un} ${x.ini}–${x.fim}`).join(', ') : ''}`);
+    } catch (e) { console.warn('Não li a foto da manhã:', String(e.message || e).slice(0, 150)); }
   }
   // inventário ativo (Unidades Ativas Guesty, Status = Ativa) → % bloqueado e noites do mês
   let ind = null;
@@ -72,7 +85,7 @@ try {
   let tratV = null, trat = null;
   try { [tratV] = await sh.ler(REV, ['Tratativas!A1:O']); trat = leTratativas(tratV || []); console.log(`Tratativas: ${trat.bids.size} bloqueios registrados, ${trat.porBid.size} com ação.`); }
   catch (e) { console.warn('Não li a aba Tratativas da revisão (crie a aba "Tratativas"):', String(e.message || e).slice(0, 150)); }
-  const { assunto, html, n } = (env('EMAIL_LAYOUT').toLowerCase() === 'detalhado' ? montaEmail : montaEmailSimples)(base, { hoje, teste: !oficial, revisado, geradoEm: agoraSP(), ind, trat,
+  const { assunto, html, n } = (env('EMAIL_LAYOUT').toLowerCase() === 'detalhado' ? montaEmail : montaEmailSimples)(base, { hoje, teste: !oficial, revisado, geradoEm: agoraSP(), ind, trat, removidos,
     logoUrl: env('EMAIL_LOGO_URL', 'https://raw.githubusercontent.com/miqueiascosta988/gabarito-bloqueios/main/assets/logo-360.png'),
     painelUrl: `https://docs.google.com/spreadsheets/d/${PAINEL_ID}/edit` });
   console.log(`E-mail ${oficial ? 'OFICIAL' : 'TESTE'}: ${assunto}`, n, 'excluídos', base.excl, `para ${to.length}, cc ${cc.length}`);

@@ -309,7 +309,7 @@ export function novasTratativas(rows, hoje, trat) {
 }
 
 // ---------- Versão simples (para bater o olho) ----------
-export function montaEmailSimples({ rows }, { hoje, logoUrl, painelUrl, teste = true, revisado = true, geradoEm = '', ind = null, trat = null }) {
+export function montaEmailSimples({ rows }, { hoje, logoUrl, painelUrl, teste = true, revisado = true, geradoEm = '', ind = null, trat = null, removidos = null }) {
   const am = rows.filter(r => r.ativoAmanha), ent = rows.filter(r => r.sit === 'Entra hoje'), at = rows.filter(r => r.ativoHoje), lib = rows.filter(r => r.sit === 'Libera hoje'), fut = rows.filter(r => ['Entra amanhã', 'Próximos 7 dias'].includes(r.sit));
   // listas do e-mail sem reforma (sem ação diária); reforma continua nos números do topo e no painel
   const semRef = l => l.filter(r => !ehReforma(r)), nRef = at.filter(ehReforma).length;
@@ -355,6 +355,8 @@ export function montaEmailSimples({ rows }, { hoje, logoUrl, painelUrl, teste = 
     tabUn(['Unidade', 'Subcategoria', 'Responsável', 'Até'], [...semRef(ent)].sort((x, y) => x.un.localeCompare(y.un)), r => [`<b>${e(r.un)}</b>`, sub(r), rp(r), br(r.fim)]));
   const secSub = sec('Ativos hoje por subcategoria', semRef(at).length, 'O que precisa ser feito em cada tipo de bloqueio e quem faz.',
     !semRef(at).length ? nenhum : `<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${thS(['Subcategoria', 'O que fazer', 'Responsável', 'Qtd', 'Noites'])}${porSubcat(semRef(at)).map(g => `<tr>${tdS(`<b>${e(g.sub)}</b>`, 'left', 'width:22%')}${tdS(e(g.acao), 'left', `color:${C};width:34%`)}${tdS(e(g.resp), 'left', 'width:26%')}${tdS(`<b>${g.qtd}</b>`, 'center')}${tdS(fmt(g.noites), 'center')}</tr>`).join('')}</table>`);
+  const secRem = removidos == null ? '' : sec('Removidos desde a leitura da manhã', removidos.length, 'Estavam na leitura das 09:00 e não existem mais na Guesty no envio. Não contam nos números acima.',
+    tabUn(['Unidade', 'Motivo', 'Período', 'Noites'], removidos, r => [`<b>${e(r.un)}</b>`, e(motivo(r.mot)[0]), `${br(r.ini)} – ${br(r.fim)}`, r.noites]));
   const divisor = t => `<tr><td style="padding:30px 28px 0"><div style="font-size:12px;font-weight:600;color:${C};text-transform:uppercase;letter-spacing:.6px;border-bottom:1px solid ${LINHA};padding-bottom:6px">${t}</div></td></tr>`;
   const titulo = `Bloqueios | ${d}/${m}/${a}`;
   const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
@@ -376,6 +378,7 @@ ${divisor('Ações')}
 ${secSla}
 ${sec7}
 ${divisor('Informações do dia')}
+${secRem}
 ${secFin}
 ${secIni}
 ${secSub}
@@ -428,6 +431,14 @@ export function montaPainel({ rows }, { hoje, ind = null, geradoEm = '' }) {
 // vivos = Set de Block IDs lidos agora; lidos = Set de listings lidos com sucesso (listing não lido → mantém, por cautela).
 // vivos: Set de IDs ou lista de bloqueios { id, lid, ini, fim }. Se o ID sumiu mas a unidade ainda tem bloqueio manual
 // cobrindo o período (a Guesty divide/recria o bloqueio quando outro é lançado por cima), NÃO é removido: fica no e-mail.
+// Removidos desde a leitura anterior: estava na foto da manhã e não está mais na leitura atual
+// (nem com outro ID na mesma unidade cobrindo o período). Só conta o que ainda não tinha terminado.
+export function removidosDesde(manha, atual, hoje) {
+  const ids = new Set(atual.map(r => r.bid));
+  return manha.filter(r => r.co > hoje && !ids.has(r.bid) && !atual.some(a => a.lid && a.lid === r.lid && a.ini <= r.fim && a.fim >= r.ini))
+    .sort((x, y) => x.un.localeCompare(y.un));
+}
+
 export function filtraRemovidos(base, vivos, lidos) {
   const lista = vivos instanceof Set ? [...vivos].map(id => ({ id })) : vivos;
   const ids = new Set(lista.map(b => b.id)), removidos = [], idMudou = [];
