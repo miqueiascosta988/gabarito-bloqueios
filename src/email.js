@@ -313,8 +313,9 @@ export function novasTratativas(rows, hoje, trat) {
 }
 
 // ---------- Versão simples (para bater o olho) ----------
-export function montaEmailSimples({ rows }, { hoje, logoUrl, painelUrl, teste = true, revisado = true, geradoEm = '', ind = null, trat = null, removidos = null }) {
+export function montaEmailSimples({ rows }, { hoje, logoUrl, painelUrl, teste = true, revisado = true, geradoEm = '', ind = null, trat = null, removidos = null, resp: respAreas = null }) {
   rows = rows.filter(r => !foraOperacional(r)); if (removidos) removidos = removidos.filter(r => !foraOperacional(r));
+  const marca = t => { const l = respAreas?.get?.(t); return l?.length ? l.map(x => `<a href="mailto:${e(x.email)}" style="color:#1155CC;text-decoration:underline">@${e(x.nome)}</a>`).join(' &nbsp; ') : ''; };
   const am = rows.filter(r => r.ativoAmanha), ent = rows.filter(r => r.sit === 'Entra hoje'), at = rows.filter(r => r.ativoHoje), lib = rows.filter(r => r.sit === 'Libera hoje'), fut = rows.filter(r => ['Entra amanhã', 'Próximos 7 dias'].includes(r.sit));
   // listas do e-mail sem reforma (sem ação diária); reforma continua nos números do topo e no painel
   const semRef = l => l.filter(r => !ehReforma(r)), nRef = at.filter(ehReforma).length;
@@ -348,7 +349,7 @@ export function montaEmailSimples({ rows }, { hoje, logoUrl, painelUrl, teste = 
   };
   const linhaAcao = r => `<tr>${tdS(`<b>${e(r.un)}</b><div style="font-size:11px;color:${C};padding-top:2px">${e(subcatDe(r))}</div><div style="font-size:11px;color:${C}">${r.nota ? e(r.nota) : `<i style="color:${M}">sem nota</i>`}</div>`, 'left', 'width:36%')}${tdS(`<b style="color:${M}">${r.s.aberto} d</b>${r.s.dias != null ? `<div style="font-size:11px;color:${C}">SLA ${r.s.dias} d</div>` : ''}`, 'center', 'white-space:nowrap;width:12%')}${tdS(tratDe(r), 'left')}</tr>`;
   const porTime = (rs, txt) => [...new Set(rs.map(respDe))].map(t => ({ t, l: rs.filter(r => respDe(r) === t) })).sort((x, y) => y.l.length - x.l.length)
-    .map(({ t, l }) => `<div style="margin:12px 0 4px"><span style="display:inline-block;background:${M};color:#fff;font-size:11.5px;font-weight:600;padding:3px 9px;border-radius:10px">${e(t)}</span> <span style="font-size:11.5px;color:${C}">${l.length} ${txt}</span></div>
+    .map(({ t, l }) => `<div style="margin:12px 0 4px"><span style="display:inline-block;background:${M};color:#fff;font-size:11.5px;font-weight:600;padding:3px 9px;border-radius:10px">${e(t)}</span> <span style="font-size:11.5px;color:${C}">${l.length} ${txt}</span>${marca(t) ? `<div style="font-size:11.5px;padding-top:4px">${marca(t)}</div>` : ''}</div>
 <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${thS(['Unidade e nota', 'Aberto', 'Tratativa do time'])}${l.map(linhaAcao).join('')}</table>`).join('');
   const secSla = sec('Atrasados no SLA', atrasados.length, 'Aberto há mais dias que o SLA do tipo de bloqueio (tabela de SLA no painel). Cada time registra o que fez na aba Tratativas da planilha de revisão.',
     !atrasados.length ? nenhum : porTime(atrasados, 'para tratar'));
@@ -362,6 +363,9 @@ export function montaEmailSimples({ rows }, { hoje, logoUrl, painelUrl, teste = 
     !semRef(at).length ? nenhum : `<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${thS(['Subcategoria', 'O que fazer', 'Responsável', 'Qtd', 'Noites'])}${porSubcat(semRef(at)).map(g => `<tr>${tdS(`<b>${e(g.sub)}</b>`, 'left', 'width:22%')}${tdS(e(g.acao), 'left', `color:${C};width:34%`)}${tdS(e(g.resp), 'left', 'width:26%')}${tdS(`<b>${g.qtd}</b>`, 'center')}${tdS(fmt(g.noites), 'center')}</tr>`).join('')}</table>`);
   const secRem = removidos == null ? '' : sec('Removidos desde a leitura da manhã', removidos.length, 'Estavam na leitura das 09:00 e não existem mais na Guesty no envio. Não contam nos números acima.',
     tabUn(['Unidade', 'Motivo', 'Período', 'Noites'], removidos, r => [`<b>${e(r.un)}</b>`, e(motivo(r.mot)[0]), `${br(r.ini)} – ${br(r.fim)}`, r.noites]));
+  const areas = [...new Set([...at, ...lib, ...ent].map(respDe))].filter(t => respAreas?.get?.(t));
+  const secResp = !respAreas?.size ? '' : sec('Responsáveis pela tratativa', areas.length, 'Duas pessoas por área. Cada uma trata os bloqueios da sua área e registra a ação na aba Tratativas.',
+    `<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${thS(['Área', 'Responsáveis'])}${areas.map(t => `<tr>${tdS(`<b>${e(t)}</b>`, 'left', 'width:38%')}${tdS(marca(t))}</tr>`).join('')}</table>`);
   const divisor = t => `<tr><td style="padding:30px 28px 0"><div style="font-size:12px;font-weight:600;color:${C};text-transform:uppercase;letter-spacing:.6px;border-bottom:1px solid ${LINHA};padding-bottom:6px">${t}</div></td></tr>`;
   const titulo = `Bloqueios | ${d}/${m}/${a}`;
   const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
@@ -380,6 +384,7 @@ ${ind ? `<tr><td style="padding:12px 28px 0"><table width="100%" cellpadding="0"
 <table width="100%" cellpadding="0" cellspacing="0" style="margin-top:10px;background:${LINHA};border-radius:4px"><tr><td width="${Math.max(1, Math.min(100, ind.pctNoites)).toFixed(1)}%" style="background:${M};height:12px;border-radius:4px;font-size:0;line-height:12px">&nbsp;</td><td style="font-size:0">&nbsp;</td></tr></table>
 <div style="font-size:11px;color:${C};padding-top:6px">${fmt(ind.pctNoites, 1)}% das noites do mês bloqueadas · ${ind.diasMes} noites × ${fmt(ind.inventario)} unidades</div></td></tr></table></td></tr>` : ''}
 ${divisor('Ações')}
+${secResp}
 ${secSla}
 ${sec7}
 ${divisor('Informações do dia')}

@@ -7,6 +7,7 @@ import { gravaPainel, PAINEL_ID } from './painel-run.js';
 import { criaGuesty, lerBloqueios } from './guesty.js';
 import { filtraRemovidos, removidosDesde } from './email.js';
 import { existsSync, readFileSync } from 'node:fs';
+import { CAB_RESP, RESP_PADRAO, leResponsaveis, todosEmails } from './responsaveis.js';
 
 const env = (k, d = '') => (process.env[k] ?? '').trim() || d;
 const lista = s => s.split(/[;,\s]+/).map(x => x.trim()).filter(x => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
@@ -85,7 +86,21 @@ try {
   let tratV = null, trat = null;
   try { [tratV] = await sh.ler(REV, ['Tratativas!A1:O']); trat = leTratativas(tratV || []); console.log(`Tratativas: ${trat.bids.size} bloqueios registrados, ${trat.porBid.size} com ação.`); }
   catch (e) { console.warn('Não li a aba Tratativas da revisão (crie a aba "Tratativas"):', String(e.message || e).slice(0, 150)); }
-  const { assunto, html, n } = (env('EMAIL_LAYOUT').toLowerCase() === 'detalhado' ? montaEmail : montaEmailSimples)(base, { hoje, teste: !oficial, revisado, geradoEm: agoraSP(), ind: indEmail || ind, trat, removidos,
+  // Responsáveis por área (aba "Responsáveis" da revisão; criada com o padrão se não existir). No OFICIAL entram em cópia (EMAIL_CC_RESP=nao desliga).
+  let resp = leResponsaveis([CAB_RESP, ...RESP_PADRAO]);
+  try {
+    const meta = await sh.api.spreadsheets.get({ spreadsheetId: REV, fields: 'sheets.properties.title' });
+    if (!meta.data.sheets.some(x => x.properties.title === 'Responsáveis')) {
+      if (!simular) {
+        await sh.api.spreadsheets.batchUpdate({ spreadsheetId: REV, requestBody: { requests: [{ addSheet: { properties: { title: 'Responsáveis', gridProperties: { frozenRowCount: 1 } } } }] } });
+        await sh.escrever(REV, [{ range: "'Responsáveis'!A1", values: [CAB_RESP, ...RESP_PADRAO] }]);
+        console.log('Aba "Responsáveis" criada na planilha de revisão com o padrão.');
+      }
+    } else { const [rv] = await sh.ler(REV, ["'Responsáveis'!A1:E"]); const m = leResponsaveis(rv); if (m.size) resp = m; }
+  } catch (e) { console.warn('Não li a aba Responsáveis (uso o padrão):', String(e.message || e).slice(0, 150)); }
+  if (oficial && env('EMAIL_CC_RESP', 'sim') !== 'nao') for (const x of todosEmails(resp)) if (!to.includes(x) && !cc.includes(x)) cc.push(x);
+  console.log(`Responsáveis: ${[...resp].map(([a, l]) => `${a} → ${l.map(x => x.email).join(' / ')}`).join(' | ')}${oficial ? ` · em cópia: ${cc.length}` : ' · TESTE: sem cópia'}`);
+  const { assunto, html, n } = (env('EMAIL_LAYOUT').toLowerCase() === 'detalhado' ? montaEmail : montaEmailSimples)(base, { hoje, teste: !oficial, revisado, geradoEm: agoraSP(), ind: indEmail || ind, trat, removidos, resp,
     logoUrl: env('EMAIL_LOGO_URL', 'https://raw.githubusercontent.com/miqueiascosta988/gabarito-bloqueios/main/assets/logo-360.png'),
     painelUrl: `https://docs.google.com/spreadsheets/d/${PAINEL_ID}/edit` });
   console.log(`E-mail ${oficial ? 'OFICIAL' : 'TESTE'}: ${assunto}`, n, 'excluídos', base.excl, `para ${to.length}, cc ${cc.length}`);

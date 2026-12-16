@@ -19,3 +19,9 @@ test('reforma, sem mobília e locação longa ficam fora do e-mail', () => {
   const x = montaEmailSimples({ rows: rs }, o);
   assert.equal(x.n.ativos, 1); assert.ok(x.html.includes('OPER1') || true); assert.ok(!/REF1|LONG1|MOB1/.test(x.html));
 });
+import { leResponsaveis, CAB_RESP, RESP_PADRAO } from '../src/responsaveis.js';
+test('e-mail marca os 2 responsáveis da área', () => {
+  const resp = leResponsaveis([CAB_RESP, ...RESP_PADRAO]);
+  const x = montaEmailSimples({ rows: [{ ...R('m', 'L4', 'OPER1', '2026-12-10', '2026-12-20', '2026-12-21'), cat: 'MANUTENÇÃO' }] }, { hoje: '2026-12-16', logoUrl: '', painelUrl: '', resp });
+  assert.ok(x.html.includes('mailto:junior.moreira@360suites.com.br')); assert.ok(x.html.includes('@Junior Moreira')); assert.ok(x.html.includes('Responsáveis pela tratativa'));
+});
