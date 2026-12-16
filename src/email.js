@@ -431,20 +431,33 @@ export function montaPainel({ rows }, { hoje, ind = null, geradoEm = '' }) {
 // vivos = Set de Block IDs lidos agora; lidos = Set de listings lidos com sucesso (listing não lido → mantém, por cautela).
 // vivos: Set de IDs ou lista de bloqueios { id, lid, ini, fim }. Se o ID sumiu mas a unidade ainda tem bloqueio manual
 // cobrindo o período (a Guesty divide/recria o bloqueio quando outro é lançado por cima), NÃO é removido: fica no e-mail.
+// "ID trocado" (Guesty recriou/dividiu o bloqueio): só quando o bloqueio novo, na mesma unidade,
+// (1) cobre hoje ou o início do que ainda falta do antigo e (2) tem o mesmo motivo ou a mesma nota.
+// Caso ROSP 126 (15/12): o bloqueio de 06–26/12 foi removido e outro, de 1 noite em 25/12 (Cleaning, pausa de fim de ano),
+// foi criado no mesmo dia por outra pessoa; a regra antiga (qualquer sobreposição) manteve o antigo no e-mail por engano.
+const normNota = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toUpperCase();
+export function mesmoBloqueio(b, r, hoje = '') {
+  if (!b || !r || !b.lid || b.lid !== r.lid) return false;
+  const ref = hoje && hoje > r.ini ? (hoje > r.fim ? r.fim : hoje) : r.ini;
+  if (!(b.ini <= ref && b.fim >= ref)) return false;
+  const nb = normNota(b.nota), nr = normNota(r.nota);
+  return (!!b.mot && b.mot === r.mot) || (!!nb && nb === nr);
+}
+
 // Removidos desde a leitura anterior: estava na foto da manhã e não está mais na leitura atual
 // (nem com outro ID na mesma unidade cobrindo o período). Só conta o que ainda não tinha terminado.
 export function removidosDesde(manha, atual, hoje) {
   const ids = new Set(atual.map(r => r.bid));
-  return manha.filter(r => r.co > hoje && !ids.has(r.bid) && !atual.some(a => a.lid && a.lid === r.lid && a.ini <= r.fim && a.fim >= r.ini))
+  return manha.filter(r => r.co > hoje && !ids.has(r.bid) && !atual.some(a => mesmoBloqueio(a, r, hoje)))
     .sort((x, y) => x.un.localeCompare(y.un));
 }
 
-export function filtraRemovidos(base, vivos, lidos) {
+export function filtraRemovidos(base, vivos, lidos, hoje = '') {
   const lista = vivos instanceof Set ? [...vivos].map(id => ({ id })) : vivos;
   const ids = new Set(lista.map(b => b.id)), removidos = [], idMudou = [];
   const rows = base.rows.filter(r => {
     if (!r.bid || !r.lid || !lidos.has(r.lid) || ids.has(r.bid)) return true;
-    if (lista.some(b => b.lid === r.lid && b.ini <= r.fim && b.fim >= r.ini)) { idMudou.push(r); return true; }
+    if (lista.some(b => mesmoBloqueio(b, r, hoje))) { idMudou.push(r); return true; }
     removidos.push(r); return false;
   });
   return { base: { rows, excl: { ...base.excl, removidoGuesty: removidos.length } }, removidos, idMudou };

@@ -101,7 +101,13 @@ test('bloqueio removido na Guesty sai do e-mail; listing não lido é mantido', 
   assert.deepEqual(r.base.rows.map(x => x.un), ['X', 'Y']); assert.equal(r.removidos[0].un, 'NT31');
 });
 test('bloqueio sobreposto/dividido (ID mudou) continua no e-mail', () => {
-  const base = { rows: [{ bid: 'old', lid: 'L1', un: 'BK1007', ini: '2026-12-08', fim: '2027-01-03' }], excl: {} };
-  const r = filtraRemovidos(base, [{ id: 'novo', lid: 'L1', ini: '2026-12-11', fim: '2027-01-03' }], new Set(['L1']));
+  const base = { rows: [{ bid: 'old', lid: 'L1', un: 'BK1007', ini: '2026-12-08', fim: '2027-01-03', mot: 'Maintenance', nota: 'MANUTENÇÃO – INFILTRAÇÃO' }], excl: {} };
+  const r = filtraRemovidos(base, [{ id: 'novo', lid: 'L1', ini: '2026-12-11', fim: '2027-01-03', mot: 'Maintenance', nota: 'MANUTENÇÃO – INFILTRAÇÃO' }], new Set(['L1']), '2026-12-15');
   assert.equal(r.base.rows.length, 1); assert.equal(r.idMudou[0].un, 'BK1007'); assert.equal(r.removidos.length, 0);
+});
+
+test('ROSP 126: outro bloqueio de 1 noite no futuro, com outro motivo, não segura o removido', () => {
+  const base = { rows: [{ bid: 'jul', lid: 'L9', un: 'ROSP 126', ini: '2026-12-06', fim: '2026-12-26', mot: 'Other', nota: 'GY-auqRUmXj - Possível realocação' }], excl: {} };
+  const r = filtraRemovidos(base, [{ id: 'pausa', lid: 'L9', ini: '2026-12-25', fim: '2026-12-25', mot: 'Cleaning', nota: 'PAUSA DE FINAL DE ANO' }], new Set(['L9']), '2026-12-15');
+  assert.equal(r.base.rows.length, 0); assert.equal(r.removidos[0].un, 'ROSP 126');
 });

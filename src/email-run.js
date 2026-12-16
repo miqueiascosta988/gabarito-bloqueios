@@ -52,7 +52,7 @@ try {
     const desde = fins[0] && fins[0] < hoje ? fins[0] : hoje, ate = fins.length && fins[fins.length - 1] > hoje ? fins[fins.length - 1] : hoje;
     const { blocks, naoLidos } = await lerBloqueios(g, lids, desde, ate, 20);
     const nl = new Set(naoLidos.map(x => x.id));
-    const r = filtraRemovidos(base, blocks, new Set(lids.map(x => x.id).filter(id => !nl.has(id))));
+    const r = filtraRemovidos(base, blocks, new Set(lids.map(x => x.id).filter(id => !nl.has(id))), hoje);
     base = r.base;
     remAoVivo = r.removidos;
     console.log(`Conferência Guesty: ${lids.length} unidades, ${r.removidos.length} bloqueio(s) já removido(s) fora do e-mail${r.removidos.length ? ': ' + r.removidos.map(x => `${x.un} ${x.ini}–${x.fim}`).join(', ') : ''}${nl.size ? `; ${nl.size} unidade(s) não lida(s), mantidas` : ''}.`);
